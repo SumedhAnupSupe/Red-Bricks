@@ -73,6 +73,8 @@ def test_admin_password_reset_revokes_existing_refresh_token() -> None:
     employee = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {employee_login['access_token']}"}).json()
     reset = client.post(f"/api/v1/admin/employees/{employee['id']}/reset-password", headers={"Authorization": f"Bearer {admin_token}"}, json={"temporary_password": "new-temporary-password-456"})
     assert reset.status_code == 204
+    old_access = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {employee_login['access_token']}"})
+    assert old_access.status_code == 401
     refresh = client.post("/api/v1/auth/refresh", json={"refresh_token": employee_login["refresh_token"]})
     assert refresh.status_code == 401
     old_password = client.post("/api/v1/auth/login", json={"username": "employee", "password": "employee-test-password-123"})
