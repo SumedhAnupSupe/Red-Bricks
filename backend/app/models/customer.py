@@ -23,7 +23,7 @@ class Customer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
 
-    rates: Mapped[list["CustomerRate"]] = relationship(back_populates="customer", cascade="all, delete-orphan")
+    rates: Mapped[list["CustomerRate"]] = relationship(back_populates="customer")
 
 
 class CustomerRate(Base):
