@@ -24,6 +24,8 @@ def upgrade() -> None:
         sa.Column("kiln_number", sa.String(100), nullable=False),
         sa.Column("created_by", uuid_type, sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint("quantity_bricks >= 0", name="ck_production_quantity_non_negative"),
+        sa.CheckConstraint("cage_count >= 0", name="ck_production_cage_count_non_negative"),
     )
     op.create_index("ix_production_records_idempotency_key", "production_records", ["idempotency_key"], unique=True)
     op.create_index("ix_production_records_challan_number", "production_records", ["challan_number"])
@@ -41,6 +43,7 @@ def upgrade() -> None:
         sa.Column("payment_info", sa.String(500), nullable=True),
         sa.Column("created_by", uuid_type, sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint("amount > 0", name="ck_worker_payment_amount_positive"),
     )
     op.create_index("ix_worker_payment_records_idempotency_key", "worker_payment_records", ["idempotency_key"], unique=True)
     op.create_index("ix_worker_payment_records_payment_date", "worker_payment_records", ["payment_date"])
