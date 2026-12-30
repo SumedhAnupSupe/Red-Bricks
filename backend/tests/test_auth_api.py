@@ -1,0 +1,53 @@
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.core.security import hash_password
+from app.db.base import Base
+from app.db.session import get_db
+from app.main import create_app
+from app.models.identity import EmployeePermission, FormPermission, User
+
+
+def build_client():
+    engine = create_engine("sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+    def override_db():
+        with factory() as session:
+            yield session
+
+    app = create_app()
+    app.dependency_overrides[get_db] = override_db
+    with factory() as db:
+        admin = User(username="admin", display_name="Admin", password_hash=hash_password("admin-test-password-123"), is_admin=True)
+        employee = User(username="employee", display_name="Employee", password_hash=hash_password("employee-test-password-123"), permissions=[EmployeePermission(permission=FormPermission.PRODUCTION)])
+        db.add_all([admin, employee])
+        db.commit()
+    return TestClient(app)
+
+
+def test_login_me_and_refresh_rotation() -> None:
+    client = build_client()
+    login = client.post("/api/v1/auth/login", json={"username": "employee", "password": "employee-test-password-123"})
+    assert login.status_code == 200
+    first = login.json()
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {first['access_token']}"})
+    assert me.status_code == 200
+    assert me.json()["permissions"] == ["production"]
+    refreshed = client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    assert refreshed.status_code == 200
+    replay = client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    assert replay.status_code == 401
+
+
+def test_employee_cannot_manage_employees_but_admin_can() -> None:
+    client = build_client()
+    employee_token = client.post("/api/v1/auth/login", json={"username": "employee", "password": "employee-test-password-123"}).json()["access_token"]
+    forbidden = client.get("/api/v1/admin/employees", headers={"Authorization": f"Bearer {employee_token}"})
+    assert forbidden.status_code == 403
+    admin_token = client.post("/api/v1/auth/login", json={"username": "admin", "password": "admin-test-password-123"}).json()["access_token"]
+    created = client.post("/api/v1/admin/employees", headers={"Authorization": f"Bearer {admin_token}"}, json={"username": "new.worker", "display_name": "नवीन कामगार", "temporary_password": "temporary-password-123", "permissions": ["production", "sales"]})
+    assert created.status_code == 201
+    assert set(created.json()["permissions"]) == {"production", "sales"}
