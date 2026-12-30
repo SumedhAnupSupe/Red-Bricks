@@ -52,9 +52,18 @@ The feature branch `feat/m1-foundation` now contains an initial Flutter source p
 - User accounts are administrator-created; there is no public registration or public admin-creation endpoint.
 - Employees have independent production, sales and worker-payment permissions stored as rows, allowing any combination. Administrators bypass employee form permissions.
 - Passwords use Argon2 hashing. Access tokens are short-lived JWTs; refresh tokens are random opaque values whose SHA-256 digests are stored server-side and rotated on refresh.
-- Deactivation blocks subsequent authenticated requests and revokes stored refresh tokens.
+- Refresh rotation uses an atomic conditional update so a token can only be consumed once under concurrent requests.
+- Deactivation blocks subsequent authenticated requests and revokes stored refresh tokens. Password reset increments the user's token version and revokes refresh tokens.
 - The initial administrator is bootstrapped through a one-time command using server-side environment variables; it refuses when an admin already exists.
-- The first Alembic migration creates identity and refresh-token tables. No production database has been provisioned or migrated.
+- Alembic migrations create identity, customer and rate-history tables. No production database has been provisioned or migrated.
+
+## Customer and rate foundation
+
+- Customers have a stable UUID, unique name and active/inactive status. Deactivation preserves the record and historical references.
+- Customer rates are separate rows for 4-inch and 6-inch bricks, each expressed per 1,000 bricks and effective from a business date.
+- Rate history is append-only through the API. A new effective date creates a new row; an existing customer/size/date combination is rejected.
+- The future sale lookup rule is the latest rate for that customer and brick size whose effective date is on or before the sale date.
+- No financial total or rounding is implemented yet. The business rounding policy and whether sales employees see rate previews remain owner decisions.
 
 ## Integration and deployment boundaries
 
