@@ -15,6 +15,20 @@ from app.services.rates import applicable_rate
 router = APIRouter(tags=["sales"])
 
 
+def matches_request(sale: SaleRecord, payload: SaleCreate, user: User) -> bool:
+    return (
+        sale.created_by == user.id
+        and sale.challan_number == payload.challan_number
+        and sale.sale_date == payload.sale_date
+        and sale.vehicle_number == payload.vehicle_number
+        and sale.customer_id == payload.customer_id
+        and sale.quantity_4_inch == payload.quantity_4_inch
+        and sale.kiln_4_inch == payload.kiln_4_inch
+        and sale.quantity_6_inch == payload.quantity_6_inch
+        and sale.kiln_6_inch == payload.kiln_6_inch
+    )
+
+
 @router.post("/sales", response_model=SaleView, status_code=status.HTTP_201_CREATED)
 def create_sale(
     payload: SaleCreate,
@@ -28,6 +42,8 @@ def create_sale(
         .one_or_none()
     )
     if existing is not None:
+        if not matches_request(existing, payload, user):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Idempotency key was already used for a different request")
         response.status_code = status.HTTP_200_OK
         return existing
 
@@ -70,9 +86,11 @@ def create_sale(
             .filter(SaleRecord.idempotency_key == payload.idempotency_key)
             .one_or_none()
         )
-        if existing is not None:
+        if existing is not None and matches_request(existing, payload, user):
             response.status_code = status.HTTP_200_OK
             return existing
+        if existing is not None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Idempotency key was already used for a different request") from None
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Sale could not be saved") from None
     db.refresh(sale)
     return sale
