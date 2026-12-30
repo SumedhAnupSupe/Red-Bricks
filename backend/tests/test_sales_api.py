@@ -105,7 +105,7 @@ def test_idempotent_retry_returns_original_sale_not_duplicate() -> None:
     assert retry.json()["id"] == first.json()["id"]
 
 
-def test_sales_submission_rejects_inactive_customer_and_missing_rate() -> None:
+def test_sales_submission_rejects_inactive_customer() -> None:
     client, sales_token, admin_token, _ = setup_client()
     customer_id = client.get("/api/v1/customers/active", headers={"Authorization": f"Bearer {sales_token}"}).json()[0]["id"]
     client.patch(f"/api/v1/admin/customers/{customer_id}", json={"is_active": False}, headers={"Authorization": f"Bearer {admin_token}"})
@@ -134,3 +134,84 @@ def test_non_sales_employee_cannot_submit_sale() -> None:
     }
     response = client.post("/api/v1/sales", json=payload, headers={"Authorization": f"Bearer {production_token}"})
     assert response.status_code == 403
+
+
+
+def test_sale_requires_a_rate_effective_on_sale_date() -> None:
+    client, sales_token, admin_token, _ = setup_client()
+    customer = client.post(
+        "/api/v1/admin/customers",
+        json={"name": "No Rate Customer"},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    ).json()
+    payload = {
+        "idempotency_key": str(uuid4()),
+        "challan_number": "RB-1005",
+        "sale_date": "2025-12-31",
+        "vehicle_number": "MH-15-AB-1234",
+        "customer_id": customer["id"],
+        "quantity_4_inch": 100,
+        "kiln_4_inch": "4-1",
+    }
+    response = client.post(
+        "/api/v1/sales",
+        json=payload,
+        headers={"Authorization": f"Bearer {sales_token}"},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "No effective 4-inch rate exists for the sale date"
+
+
+def test_sale_keeps_rate_snapshot_after_future_rate_change() -> None:
+    client, sales_token, admin_token, _ = setup_client()
+    customer_id = client.get(
+        "/api/v1/customers/active",
+        headers={"Authorization": f"Bearer {sales_token}"},
+    ).json()[0]["id"]
+    sale_payload = {
+        "idempotency_key": str(uuid4()),
+        "challan_number": "RB-1006",
+        "sale_date": "2026-04-10",
+        "vehicle_number": "MH-15-AB-1234",
+        "customer_id": customer_id,
+        "quantity_4_inch": 200,
+        "kiln_4_inch": "4-1",
+    }
+    headers = {"Authorization": f"Bearer {sales_token}"}
+    created = client.post("/api/v1/sales", json=sale_payload, headers=headers)
+    assert created.status_code == 201
+
+    rate_change = client.post(
+        f"/api/v1/admin/customers/{customer_id}/rates",
+        json={"brick_size": "4_inch", "rate_per_1000": "6000.00", "effective_from": "2026-06-01"},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert rate_change.status_code == 201
+
+    listed = client.get("/api/v1/admin/sales", headers={"Authorization": f"Bearer {admin_token}"})
+    saved = next(item for item in listed.json() if item["id"] == created.json()["id"])
+    assert saved["rate_4_inch_snapshot"] == "5100.00"
+
+
+def test_sale_validation_rejects_missing_kiln_and_empty_quantities() -> None:
+    client, sales_token, _, _ = setup_client()
+    customer_id = client.get(
+        "/api/v1/customers/active",
+        headers={"Authorization": f"Bearer {sales_token}"},
+    ).json()[0]["id"]
+    headers = {"Authorization": f"Bearer {sales_token}"}
+    base = {
+        "idempotency_key": str(uuid4()),
+        "challan_number": "RB-1007",
+        "sale_date": "2026-05-01",
+        "vehicle_number": "MH-15-AB-1234",
+        "customer_id": customer_id,
+    }
+    empty = client.post("/api/v1/sales", json=base, headers=headers)
+    assert empty.status_code == 422
+    missing_kiln = client.post(
+        "/api/v1/sales",
+        json={**base, "idempotency_key": str(uuid4()), "quantity_4_inch": 20},
+        headers=headers,
+    )
+    assert missing_kiln.status_code == 422
