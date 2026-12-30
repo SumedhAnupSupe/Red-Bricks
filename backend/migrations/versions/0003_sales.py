@@ -18,6 +18,8 @@ def upgrade() -> None:
         sa.Column("challan_number", sa.String(80), nullable=False),
         sa.Column("sale_date", sa.Date(), nullable=False),
         sa.Column("vehicle_number", sa.String(40), nullable=False),
+        sa.Column("brick_size", sa.String(16), nullable=False),
+        sa.Column("has_additional_4_inch", sa.Boolean(), nullable=True),
         sa.Column("customer_id", uuid_type, sa.ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("quantity_4_inch", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("kiln_4_inch", sa.String(100), nullable=True),
