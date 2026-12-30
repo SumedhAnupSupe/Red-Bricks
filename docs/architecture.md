@@ -1,6 +1,6 @@
 # Red Bricks — Architecture Discovery (M0)
 
-**Status:** Discovery baseline; no application implementation exists yet.  
+**Status:** Discovery baseline plus initial M1/M2 implementation. Authentication and database foundation are in progress; not production-ready.  
 **Source of truth:** `AGENTS.md` and `docs/PROJECT_DELIVERABLES.md`.  
 **Audit date:** 2026-12-31.
 
@@ -19,7 +19,7 @@
 
 Repository: `SumedhAnupSupe/Red-Bricks`  
 Default branch: `main`  
-At audit time, `main` contained five commits and only `AGENTS.md`, `README.md`, `LICENSE`, `docs/PROJECT_DELIVERABLES.md` and `docs/CODEX_START_PROMPT.md`. No mobile/backend source, migrations, tests, CI or deployment configuration was present.
+The feature branch `feat/m1-foundation` now contains an initial Flutter source package, FastAPI health endpoint, SQLAlchemy identity models, Alembic identity migration, authentication/employee administration routes, backend tests and CI workflow. These changes are not merged to `main`; see `engineering-status.md` for actual verification state.
 
 ## Target logical architecture
 
@@ -47,7 +47,7 @@ At audit time, `main` contained five commits and only `AGENTS.md`, `README.md`, 
 - Payment type branches between advance and weekly payment.
 - Payment information is optional in the supplied PDF export.
 
-## Integration and deployment boundaries
+## Current backend identity design\n\n- User accounts are administrator-created; there is no public registration or public admin-creation endpoint.\n- Employees have independent production, sales and worker-payment permissions stored as rows, allowing any combination. Administrators bypass employee form permissions.\n- Passwords use Argon2 hashing. Access tokens are short-lived JWTs; refresh tokens are random opaque values whose SHA-256 digests are stored server-side and rotated on refresh.\n- Deactivation blocks subsequent authenticated requests and revokes stored refresh tokens.\n- The initial administrator is bootstrapped through a one-time command using server-side environment variables; it refuses when an admin already exists.\n- The first Alembic migration creates identity and refresh-token tables. No production database has been provisioned or migrated.\n\n## Integration and deployment boundaries
 
 No Google Sheets, Google Drive, Vercel or PostgreSQL connector is currently exposed in the connected tool inventory. GitHub repository read/write is available. This is not a blocker for local code and mocked integration work, but live integration requires owner-provisioned access and secrets stored in the relevant server-side secret manager.
 
