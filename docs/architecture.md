@@ -55,7 +55,7 @@ The feature branch `feat/m1-foundation` now contains an initial Flutter source p
 - Refresh rotation uses an atomic conditional update so a token can only be consumed once under concurrent requests.
 - Deactivation blocks subsequent authenticated requests and revokes stored refresh tokens. Password reset increments the user's token version and revokes refresh tokens.
 - The initial administrator is bootstrapped through a one-time command using server-side environment variables; it refuses when an admin already exists.
-- Alembic migrations create identity, customer and rate-history tables. No production database has been provisioned or migrated.
+- Alembic migrations create identity, customer/rate history, sales, production, worker-payment and spreadsheet-outbox tables. No production database has been provisioned or migrated.
 
 ## Customer and rate foundation
 
@@ -64,6 +64,14 @@ The feature branch `feat/m1-foundation` now contains an initial Flutter source p
 - Rate history is append-only through the API. A new effective date creates a new row; an existing customer/size/date combination is rejected.
 - The future sale lookup rule is the latest rate for that customer and brick size whose effective date is on or before the sale date.
 - No financial total or rounding is implemented yet. The business rounding policy and whether sales employees see rate previews remain owner decisions.
+
+## Submission and synchronization foundation
+
+- Sales, production and worker-payment records are persisted in PostgreSQL with stable IDs and idempotency keys.
+- Sales records snapshot the applicable 4-inch and/or 6-inch rate per 1,000 bricks; totals and rounding are not calculated.
+- Each accepted record creates a spreadsheet outbox job in the same database transaction. A failed record insert cannot leave a standalone sync job, and a failed outbox insert rolls back the submission.
+- Admins can inspect sync jobs and requeue failed jobs. There is not yet a Google Sheets worker, Drive upload flow or production workbook connection.
+- Photo fields remain unimplemented; the forms are not release-complete until secure upload is integrated and required-photo behaviour is enforced.
 
 ## Integration and deployment boundaries
 
