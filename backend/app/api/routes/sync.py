@@ -1,0 +1,49 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import require_admin
+from app.db.session import get_db
+from app.models.identity import User
+from app.models.outbox import SpreadsheetOutbox, SyncStatus
+from app.schemas.outbox import OutboxView
+
+router = APIRouter(prefix="/admin/sync-jobs", tags=["spreadsheet synchronization"])
+
+
+@router.get("", response_model=list[OutboxView])
+def list_sync_jobs(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> list[OutboxView]:
+    return (
+        db.query(SpreadsheetOutbox)
+        .order_by(SpreadsheetOutbox.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+
+@router.post("/{job_id}/retry", response_model=OutboxView)
+def retry_sync_job(
+    job_id: UUID,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> OutboxView:
+    job = db.query(SpreadsheetOutbox).filter(SpreadsheetOutbox.id == job_id).one_or_none()
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sync job not found")
+    if job.status != SyncStatus.FAILED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only failed sync jobs can be queued for retry",
+        )
+    job.status = SyncStatus.PENDING
+    job.last_error = None
+    db.commit()
+    db.refresh(job)
+    return job
