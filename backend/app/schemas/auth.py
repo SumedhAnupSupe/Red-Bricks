@@ -43,3 +43,7 @@ class UpdateEmployeeRequest(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     is_active: bool | None = None
     permissions: list[FormPermission] | None = None
+
+
+class ResetPasswordRequest(BaseModel):
+    temporary_password: str = Field(min_length=16, max_length=128)
