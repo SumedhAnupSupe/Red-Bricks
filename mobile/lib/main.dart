@@ -16,7 +16,6 @@ class RedBricksApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: brickRed),
         useMaterial3: true,
-        fontFamily: 'NotoSansDevanagari',
       ),
       home: const Scaffold(
         body: SafeArea(
