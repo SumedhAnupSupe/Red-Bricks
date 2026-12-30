@@ -7,6 +7,7 @@ from app.db.session import get_db
 from app.models.identity import FormPermission, User
 from app.models.operations import ProductionRecord, WorkerPaymentRecord
 from app.schemas.operations import ProductionCreate, ProductionView, WorkerPaymentCreate, WorkerPaymentView
+from app.services.outbox import enqueue_sync_job
 
 router = APIRouter(tags=["employee records"])
 
@@ -62,6 +63,8 @@ def create_production(
     )
     db.add(record)
     try:
+        db.flush()
+        enqueue_sync_job(db, submission_type="production", submission_id=record.id, idempotency_key=payload.idempotency_key)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -99,6 +102,8 @@ def create_worker_payment(
     )
     db.add(record)
     try:
+        db.flush()
+        enqueue_sync_job(db, submission_type="worker_payment", submission_id=record.id, idempotency_key=payload.idempotency_key)
         db.commit()
     except IntegrityError:
         db.rollback()
