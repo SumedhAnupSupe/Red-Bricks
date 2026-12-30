@@ -70,7 +70,7 @@ def reset_employee_password(
     user = db.query(User).options(selectinload(User.refresh_tokens)).filter(User.id == user_id, User.is_admin.is_(False)).one_or_none()
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Employee not found")
-    user.password_hash = hash_password(payload.temporary_password)
+    user.password_hash = hash_password(payload.temporary_password)\n    user.token_version += 1
     now = datetime.now(timezone.utc)
     for token in user.refresh_tokens:
         if token.revoked_at is None:
