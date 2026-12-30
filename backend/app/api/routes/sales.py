@@ -21,6 +21,8 @@ def matches_request(sale: SaleRecord, payload: SaleCreate, user: User) -> bool:
         and sale.sale_date == payload.sale_date
         and sale.vehicle_number == payload.vehicle_number
         and sale.customer_id == payload.customer_id
+        and sale.brick_size == payload.brick_size
+        and sale.has_additional_4_inch == payload.has_additional_4_inch
         and sale.quantity_4_inch == payload.quantity_4_inch
         and sale.kiln_4_inch == payload.kiln_4_inch
         and sale.quantity_6_inch == payload.quantity_6_inch
@@ -67,6 +69,8 @@ def create_sale(
         sale_date=payload.sale_date,
         vehicle_number=payload.vehicle_number,
         customer_id=customer.id,
+        brick_size=payload.brick_size,
+        has_additional_4_inch=payload.has_additional_4_inch,
         quantity_4_inch=payload.quantity_4_inch,
         kiln_4_inch=payload.kiln_4_inch,
         quantity_6_inch=payload.quantity_6_inch,
