@@ -8,6 +8,7 @@ from app.models.customer import BrickSize, Customer
 from app.models.identity import FormPermission, User
 from app.models.sales import SaleRecord
 from app.schemas.sales import SaleCreate, SaleView
+from app.services.outbox import enqueue_sync_job
 from app.services.rates import applicable_rate
 
 router = APIRouter(tags=["sales"])
@@ -76,6 +77,8 @@ def create_sale(
     )
     db.add(sale)
     try:
+        db.flush()
+        enqueue_sync_job(db, submission_type="sales", submission_id=sale.id, idempotency_key=payload.idempotency_key)
         db.commit()
     except IntegrityError:
         db.rollback()
