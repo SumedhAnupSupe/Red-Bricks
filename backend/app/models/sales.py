@@ -1,0 +1,31 @@
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, Numeric, String, Uuid
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+from app.models.customer import BrickSize
+
+
+class SaleRecord(Base):
+    __tablename__ = "sale_records"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    idempotency_key: Mapped[UUID] = mapped_column(Uuid, nullable=False, unique=True, index=True)
+    challan_number: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    sale_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    vehicle_number: Mapped[str] = mapped_column(String(40), nullable=False)
+    customer_id: Mapped[UUID] = mapped_column(ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False, index=True)
+    quantity_4_inch: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    kiln_4_inch: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    quantity_6_inch: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    kiln_6_inch: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    rate_4_inch_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    rate_6_inch_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    customer = relationship("Customer")
+    creator = relationship("User")
