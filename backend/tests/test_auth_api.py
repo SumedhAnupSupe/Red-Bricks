@@ -51,3 +51,16 @@ def test_employee_cannot_manage_employees_but_admin_can() -> None:
     created = client.post("/api/v1/admin/employees", headers={"Authorization": f"Bearer {admin_token}"}, json={"username": "new.worker", "display_name": "नवीन कामगार", "temporary_password": "temporary-password-123", "permissions": ["production", "sales"]})
     assert created.status_code == 201
     assert set(created.json()["permissions"]) == {"production", "sales"}
+
+
+def test_deactivated_employee_cannot_login() -> None:
+    client = build_client()
+    admin_token = client.post("/api/v1/auth/login", json={"username": "admin", "password": "admin-test-password-123"}).json()["access_token"]
+    employee_token = client.post("/api/v1/auth/login", json={"username": "employee", "password": "employee-test-password-123"}).json()["access_token"]
+    employee = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {employee_token}"}).json()
+    response = client.patch(f"/api/v1/admin/employees/{employee['id']}", headers={"Authorization": f"Bearer {admin_token}"}, json={"is_active": False})
+    assert response.status_code == 200
+    denied = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {employee_token}"})
+    assert denied.status_code == 401
+    login_denied = client.post("/api/v1/auth/login", json={"username": "employee", "password": "employee-test-password-123"})
+    assert login_denied.status_code == 401
