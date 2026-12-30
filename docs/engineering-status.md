@@ -10,47 +10,50 @@
 
 | Milestone | Status | Evidence / remaining gate |
 |---|---|---|
-| M0 — Discovery and compatibility | In progress | Supplied Forms and current XLSX export inspected. Workbook inventory, response headers and formula dependencies recorded. Live Google access, test-copy verification and owner decisions remain. |
-| M1 — Engineering foundation | In progress | FastAPI health endpoint, backend test, pyproject, CI workflow, env template, gitignore and initial Flutter source/test package added. Flutter platform runner generation and SDK validation remain. |
-| M2 — Identity and permissions | Not started | Requires database foundation and auth design. |
-| M3 — Customer master and rates | Not started | Customer source, rate semantics and rounding policy need owner decisions. |
-| M4 — Employee forms | Not started | Verified PDF field mapping exists; unresolved numeric and conditional details remain. |
+| M0 — Discovery and compatibility | In progress | Owner-confirmed current XLSX and supplied form exports audited. Live workbook permissions, test-copy verification, Apps Script triggers and owner decisions remain. |
+| M1 — Engineering foundation | In progress | FastAPI, initial Flutter source, backend tests, lint/test CI and environment templates committed. CI is queued; Flutter SDK/device validation and Android runner generation remain. |
+| M2 — Database, authentication and permissions | In progress | SQLAlchemy identity models, initial Alembic migration, Argon2 password hashing, short-lived JWT access tokens, hashed rotating refresh tokens, login/me/logout/refresh endpoints, admin employee creation/list/update, per-form permission model and guarded first-admin bootstrap added. Automated tests are committed but CI has not completed. Password reset, full permission-combination tests, production DB migration verification and security review remain. |
+| M3 — Customer master and rates | Not started | Customer source, rate effective-date semantics and financial rounding policy need owner decisions. |
+| M4 — Employee forms | Not started | Verified form mapping exists; numeric validation and some business semantics need confirmation. |
 | M5 — Google integrations | Not started | Requires approved test workbook, Google API access and Drive ownership model. |
-| M6 — Admin experience | Not started | Depends on identity, records and integrations. |
-| M7 — Quality and release | Not started | Requires agreed Android device/minimum version, deployment access and signing-key process. |
+| M6 — Admin experience | Not started | Depends on records, customers and integration status. |
+| M7 — Quality and release | Not started | Requires agreed Android device matrix, deployment access and signing-key process. |
 
 ## Work completed in this branch
 
-- Added a workbook audit addendum recording the owner-confirmed current export and eight-tab inventory.
-- Recorded exact response-tab header sequences and observed formula dependencies.
-- Added a minimal FastAPI application with `GET /health`.
-- Added a backend test for the health endpoint.
-- Added backend project metadata and development dependencies.
-- Added a backend GitHub Actions workflow for lint and test.
-- Added a placeholder-only environment template and secret/build artifact ignore rules.
-- Added the initial Flutter app source, pubspec and a widget test.
-- Added local development instructions to README.
+- Added a workbook audit addendum and exact response-tab header/formula compatibility notes.
+- Added a FastAPI health endpoint and versioned API routing under `/api/v1`.
+- Added SQLAlchemy identity models for users, form permissions and refresh tokens.
+- Added Alembic configuration and the initial identity migration.
+- Added Argon2 password hashing, JWT access-token creation/verification, random refresh tokens stored only as SHA-256 digests, refresh rotation and logout revocation.
+- Added login, refresh, logout and current-user endpoints.
+- Added administrator-only employee list/create/update endpoints and a guarded one-time administrator bootstrap command.
+- Added tests for password/token primitives, multi-form permission assignment, login/current-user, refresh replay rejection, employee-vs-admin access and account deactivation.
+- Added backend dependency and local migration/bootstrap instructions.
+- Added initial Flutter app source and widget test.
+- Added GitHub Actions backend lint/test workflow.
 
-## Verification performed
+## Verification
 
-- Local isolated FastAPI health test: **1 passed**.
-- Repository CI workflow: added but not yet observed running on GitHub.
-- Ruff: not available in the execution environment; CI installs it.
-- Flutter/Dart: not installed in the execution environment; Flutter source and test have not been executed.
-- Android platform runner: not yet generated; run `flutter create --platforms=android .` from `mobile/` with the Flutter SDK before device/build checks.
-- Google Sheets, Drive, PostgreSQL and Vercel: no live credentials or deployment access configured; no live integration attempted.
+- Earlier isolated health endpoint test: **1 passed** (before M2 dependencies/routes were added).
+- M2 tests: committed, **not yet verified locally or by completed CI**.
+- GitHub Actions runs: queued at last inspection; no completed conclusion available.
+- Ruff: not available locally; CI installs it.
+- Flutter/Dart: not installed in the execution environment; Flutter source/test not executed.
+- PostgreSQL migration: not run against a real PostgreSQL instance.
+- Google Sheets/Drive and Vercel: no live access configured; no live integration or deployment attempted.
 
-## Owner inputs needed later
+## Owner inputs needed
 
 1. Live Google Sheet URL and access to an owner-created test copy (no production writes).
 2. Approved Google Drive folder and service identity/sharing model.
-3. Initial customer master and customer-specific rate source.
+3. Initial customer master and customer-specific 4-inch/6-inch rates.
 4. Financial rounding and rate-effective-date rules.
-5. Whether employees see rate/amount previews.
+5. Whether sales employees see rate/amount previews.
 6. Admin correction behaviour and supported Android version/device matrix.
 
-Do not send passwords, private keys, service-account JSON, database URLs or signing keys in chat. Use secure secret-manager access when the relevant milestone is reached.
+Never send passwords, private keys, service-account JSON, database URLs or signing keys in chat. Use secure secret-manager access when the relevant milestone is reached.
 
 ## Next engineering task
 
-Complete the M1 executable Flutter/Android bootstrap and backend environment/database foundation, then add CI evidence. In parallel, finish M0 live-workbook compatibility verification once the owner supplies a test-copy URL and scoped Google access.
+Finish and verify M2: run CI, cover all eight employee form-permission combinations and password reset, inspect migration behaviour on PostgreSQL, and review token rotation/deactivation edge cases. Then proceed to M3 customer and rate models while requesting only the owner decisions that block financial correctness.
