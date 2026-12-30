@@ -38,7 +38,7 @@ class EmployeePermission(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     permission: Mapped[FormPermission] = mapped_column(
-        Enum(FormPermission, name="form_permission", native_enum=False, values_callable=lambda values: [item.value for item in values]),
+        Enum(FormPermission, name="form_permission", native_enum=False, values_callable=lambda values: [item.value for item in values], length=32),
         nullable=False,
     )
     user: Mapped[User] = relationship(back_populates="permissions")
