@@ -64,3 +64,18 @@ def test_deactivated_employee_cannot_login() -> None:
     assert denied.status_code == 401
     login_denied = client.post("/api/v1/auth/login", json={"username": "employee", "password": "employee-test-password-123"})
     assert login_denied.status_code == 401
+
+
+def test_admin_password_reset_revokes_existing_refresh_token() -> None:
+    client = build_client()
+    admin_token = client.post("/api/v1/auth/login", json={"username": "admin", "password": "admin-test-password-123"}).json()["access_token"]
+    employee_login = client.post("/api/v1/auth/login", json={"username": "employee", "password": "employee-test-password-123"}).json()
+    employee = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {employee_login['access_token']}"}).json()
+    reset = client.post(f"/api/v1/admin/employees/{employee['id']}/reset-password", headers={"Authorization": f"Bearer {admin_token}"}, json={"temporary_password": "new-temporary-password-456"})
+    assert reset.status_code == 204
+    refresh = client.post("/api/v1/auth/refresh", json={"refresh_token": employee_login["refresh_token"]})
+    assert refresh.status_code == 401
+    old_password = client.post("/api/v1/auth/login", json={"username": "employee", "password": "employee-test-password-123"})
+    assert old_password.status_code == 401
+    new_password = client.post("/api/v1/auth/login", json={"username": "employee", "password": "new-temporary-password-456"})
+    assert new_password.status_code == 200
