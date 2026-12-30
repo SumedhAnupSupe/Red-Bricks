@@ -16,7 +16,6 @@ class FormPermission(StrEnum):
 
 class User(Base):
     __tablename__ = "users"
-
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     username: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     display_name: Mapped[str] = mapped_column(String(120))
@@ -32,16 +31,14 @@ class User(Base):
 class EmployeePermission(Base):
     __tablename__ = "employee_permissions"
     __table_args__ = (UniqueConstraint("user_id", "permission", name="uq_user_form_permission"),)
-
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    permission: Mapped[FormPermission] = mapped_column(Enum(FormPermission, name="form_permission", native_enum=False), nullable=False)
+    permission: Mapped[FormPermission] = mapped_column(Enum(FormPermission, name="form_permission", native_enum=False, values_callable=lambda values: [item.value for item in values]), nullable=False)
     user: Mapped[User] = relationship(back_populates="permissions")
 
 
 class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
-
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
