@@ -13,6 +13,10 @@ from app.schemas.auth import LoginRequest, RefreshRequest, TokenPair, UserView
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
 
+def utc_datetime(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
 def issue_tokens(db: Session, user: User) -> TokenPair:
     settings = get_settings()
     access, expires_in = create_access_token(user.id)
@@ -38,7 +42,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenPair:
 def refresh(payload: RefreshRequest, db: Session = Depends(get_db)) -> TokenPair:
     token = db.query(RefreshToken).filter(RefreshToken.token_hash == hash_refresh_token(payload.refresh_token)).one_or_none()
     now = datetime.now(timezone.utc)
-    if token is None or token.revoked_at is not None or token.expires_at <= now or not token.user.is_active:
+    if token is None or token.revoked_at is not None or utc_datetime(token.expires_at) <= now or not token.user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token unavailable")
     token.revoked_at = now
     db.flush()
