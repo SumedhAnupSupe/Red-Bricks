@@ -14,7 +14,7 @@
 | M1 — Engineering foundation | In progress | FastAPI, initial Flutter source, backend tests, lint/test CI and environment templates committed. Flutter SDK/device validation and Android runner generation remain. |
 | M2 — Database, authentication and permissions | In progress | Identity models, migration, Argon2, JWT token-version invalidation, hashed refresh tokens, login/me/logout/refresh, employee administration, all eight permission combinations and password-reset tests are committed. Source issues discovered during recheck were corrected; atomic refresh rotation added. CI remains queued and PostgreSQL migration is not yet verified. |
 | M3 — Customer master and rates | In progress | Customer CRUD/status, sales-authorized active-customer listing, effective-dated 4-inch/6-inch rate history, durable sale records, per-size rate snapshots, idempotent submission handling, migration and API tests are committed. Financial totals/rounding and photo/Sheets sync remain. |
-| M4 — Employee forms | Not started | Verified form mapping exists; numeric validation and some business semantics need confirmation. |
+| M4 — Employee forms | In progress | Production and worker-payment persistence, permission-guarded submission APIs, admin review lists, idempotency and API tests are committed. Photos, field-by-field Marathi UI, full validation against owner-confirmed units and Sheets sync remain. |
 | M5 — Google integrations | Not started | Requires approved test workbook, Google API access and Drive ownership model. |
 | M6 — Admin experience | Not started | Depends on records, customers and integration status. |
 | M7 — Quality and release | Not started | Requires agreed Android device matrix, deployment access and signing-key process. |
@@ -36,6 +36,9 @@
 - Added server-side validation for quantities/kilns, active customer and required effective rates.
 - Added UUID idempotency keys; exact retries return the original record, while key reuse with changed payload is rejected.
 - Added admin sales listing and sales-permission enforcement.
+- Added production records with challan/date/worker/size/quantity/cage count/kiln, plus worker-payment records with advance/weekly type, decimal amount and optional payment note.
+- Added independently permission-guarded production and worker-payment APIs, admin review lists and idempotent retry handling.
+- Added employee-record migration and tests for role isolation, validation and duplicate retry behaviour.
 - Added GitHub Actions concurrency cancellation to prevent superseded branch runs from accumulating.
 
 ## Verification
@@ -61,4 +64,4 @@ Never send passwords, private keys, service-account JSON, database URLs or signi
 
 ## Next engineering task
 
-Verify the complete backend suite and migrations once a CI runner is available. Then implement production and worker-payment persistence, photo metadata/upload flow and the durable Sheets outbox. Confirm rounding and workbook mapping before enabling financial totals or external writes. Continue using a test workbook for all Google integration work.
+Verify the complete backend suite and migrations once a CI runner is available. Next implement photo metadata and secure upload orchestration, then the durable Sheets outbox and exact response-tab mappings. Confirm numeric units and payment semantics with the owner before treating the employee forms as release-ready. Continue using a test workbook for all Google integration work.
