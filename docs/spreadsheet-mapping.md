@@ -1,13 +1,13 @@
 # Red Bricks — Google Forms and Sheets Discovery Map (M0)
 
-**Status:** Preliminary mapping from supplied PDF/HTML form exports and one XLSX workbook export. Not approved for production writes.  
+**Status:** Audited against supplied PDF/HTML form exports and the owner-confirmed current XLSX download. Not approved for production writes.  
 **Audit date:** 2026-12-31.
 
 ## Evidence received
 
 - PDF and HTML exports for production, sales and worker-payment Google Forms.
 - XLSX workbook named `FY - 25 _ 26 तयार मालाचे उत्पादन वीट भट्टी (Responses).xlsx`.
-- The workbook is an exported file, not a live Google Sheets connection. Its spreadsheet ID, live access, currentness and completeness are not established.
+- The owner confirmed this XLSX is the up-to-date downloaded version of the current Google Sheet. It is the working schema snapshot; the spreadsheet ID, live access, protections, triggers and post-export changes still require live verification.
 
 ## Form 1 — Production (तयार मालाचे उत्पादन)
 
