@@ -12,7 +12,7 @@
 |---|---|---|
 | M0 — Discovery and compatibility | In progress | Owner-confirmed current XLSX and supplied form exports audited. Live workbook permissions, test-copy verification, Apps Script triggers and owner decisions remain. |
 | M1 — Engineering foundation | In progress | FastAPI, initial Flutter source, backend tests, lint/test CI and environment templates committed. CI is queued; Flutter SDK/device validation and Android runner generation remain. |
-| M2 — Database, authentication and permissions | In progress | SQLAlchemy identity models, initial Alembic migration, Argon2 password hashing, short-lived JWT access tokens, hashed rotating refresh tokens, login/me/logout/refresh endpoints, admin employee creation/list/update, per-form permission model and guarded first-admin bootstrap added. Automated tests are committed but CI has not completed. Password reset, full permission-combination tests, production DB migration verification and security review remain. |
+| M2 — Database, authentication and permissions | In progress | SQLAlchemy identity models, initial Alembic migration, Argon2 password hashing, short-lived JWT access tokens, hashed rotating refresh tokens, login/me/logout/refresh endpoints, admin employee creation/list/update/password reset, per-form permission model and guarded first-admin bootstrap added. Tests now cover all eight permission combinations, login/current-user, refresh replay rejection, employee-vs-admin access, deactivation and password-reset session revocation. CI has not completed. Production DB migration verification and security review remain. |
 | M3 — Customer master and rates | Not started | Customer source, rate effective-date semantics and financial rounding policy need owner decisions. |
 | M4 — Employee forms | Not started | Verified form mapping exists; numeric validation and some business semantics need confirmation. |
 | M5 — Google integrations | Not started | Requires approved test workbook, Google API access and Drive ownership model. |
@@ -36,7 +36,7 @@
 ## Verification
 
 - Earlier isolated health endpoint test: **1 passed** (before M2 dependencies/routes were added).
-- M2 tests: committed, **not yet verified locally or by completed CI**.
+- M2 tests: committed, **not yet verified locally or by completed CI**; latest GitHub Actions run remains queued.
 - GitHub Actions runs: queued at last inspection; no completed conclusion available.
 - Ruff: not available locally; CI installs it.
 - Flutter/Dart: not installed in the execution environment; Flutter source/test not executed.
