@@ -13,7 +13,7 @@ def test_access_token_round_trip() -> None:
     user_id = uuid4()
     token, expires_in = create_access_token(user_id)
     assert expires_in > 0
-    assert decode_access_token(token) == user_id
+    assert decode_access_token(token) == (user_id, 0)
 
 
 def test_refresh_token_is_random_and_only_hash_is_persisted() -> None:
