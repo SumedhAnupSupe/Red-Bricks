@@ -1,6 +1,9 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from app.api.routes.auth import router as auth_router
+from app.api.routes.employees import router as employees_router
+
 
 class HealthResponse(BaseModel):
     status: str
@@ -8,11 +11,9 @@ class HealthResponse(BaseModel):
 
 
 def create_app() -> FastAPI:
-    application = FastAPI(
-        title="Red Bricks API",
-        version="0.1.0",
-        description="Private API for Red Bricks operations.",
-    )
+    application = FastAPI(title="Red Bricks API", version="0.2.0", description="Private API for Red Bricks operations.")
+    application.include_router(auth_router, prefix="/api/v1")
+    application.include_router(employees_router, prefix="/api/v1")
 
     @application.get("/health", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:
