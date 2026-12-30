@@ -138,3 +138,61 @@ def test_customer_rates_are_effective_dated_and_append_only() -> None:
     assert len(history.json()) == 3
     assert history.json()[0]["effective_from"] == "2026-06-01"
     assert history.json()[0]["rate_per_1000"] == "5500.00"
+
+
+def test_applicable_rate_uses_latest_rate_not_after_sale_date() -> None:
+    from datetime import date
+    from decimal import Decimal
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.db.base import Base
+    from app.models.customer import BrickSize, Customer, CustomerRate
+    from app.services.rates import applicable_rate
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        customer = Customer(name="Rate lookup customer")
+        db.add(customer)
+        db.flush()
+        db.add_all(
+            [
+                CustomerRate(
+                    customer_id=customer.id,
+                    brick_size=BrickSize.FOUR_INCH,
+                    rate_per_1000=Decimal("5000.00"),
+                    effective_from=date(2026, 1, 1),
+                ),
+                CustomerRate(
+                    customer_id=customer.id,
+                    brick_size=BrickSize.FOUR_INCH,
+                    rate_per_1000=Decimal("5400.00"),
+                    effective_from=date(2026, 5, 1),
+                ),
+                CustomerRate(
+                    customer_id=customer.id,
+                    brick_size=BrickSize.FOUR_INCH,
+                    rate_per_1000=Decimal("5700.00"),
+                    effective_from=date(2026, 9, 1),
+                ),
+                CustomerRate(
+                    customer_id=customer.id,
+                    brick_size=BrickSize.SIX_INCH,
+                    rate_per_1000=Decimal("7000.00"),
+                    effective_from=date(2026, 1, 1),
+                ),
+            ]
+        )
+        db.commit()
+
+        april = applicable_rate(db, customer.id, BrickSize.FOUR_INCH, date(2026, 4, 30))
+        july = applicable_rate(db, customer.id, BrickSize.FOUR_INCH, date(2026, 7, 1))
+        before_first_rate = applicable_rate(db, customer.id, BrickSize.FOUR_INCH, date(2025, 12, 31))
+        six_inch = applicable_rate(db, customer.id, BrickSize.SIX_INCH, date(2026, 7, 1))
+
+        assert april is not None and april.rate_per_1000 == Decimal("5000.00")
+        assert july is not None and july.rate_per_1000 == Decimal("5400.00")
+        assert before_first_rate is None
+        assert six_inch is not None and six_inch.rate_per_1000 == Decimal("7000.00")
