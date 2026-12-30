@@ -83,6 +83,12 @@ def test_production_employee_can_submit_and_admin_can_review() -> None:
     reviewed = client.get("/api/v1/admin/production", headers={"Authorization": f"Bearer {admin_token}"})
     assert reviewed.status_code == 200
     assert reviewed.json()[0]["id"] == created.json()["id"]
+    jobs = client.get("/api/v1/admin/sync-jobs", headers={"Authorization": f"Bearer {admin_token}"})
+    assert jobs.status_code == 200
+    assert jobs.json()[0]["submission_type"] == "worker_payment"
+    jobs = client.get("/api/v1/admin/sync-jobs", headers={"Authorization": f"Bearer {admin_token}"})
+    assert jobs.status_code == 200
+    assert jobs.json()[0]["submission_type"] == "production"
 
 
 def test_worker_payment_employee_can_submit_and_admin_can_review() -> None:
