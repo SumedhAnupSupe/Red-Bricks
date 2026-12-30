@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, Integer, String, UniqueConstraint, Uuid
+from sqlalchemy import CheckConstraint, DateTime, Enum, Index, Integer, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -18,6 +18,7 @@ class SyncStatus(StrEnum):
 class SpreadsheetOutbox(Base):
     __tablename__ = "spreadsheet_outbox"
     __table_args__ = (
+        Index("ix_spreadsheet_outbox_status", "status", "created_at"),
         UniqueConstraint("submission_type", "submission_id", name="uq_outbox_submission"),
         CheckConstraint("attempt_count >= 0", name="ck_outbox_attempt_count_non_negative"),
     )
