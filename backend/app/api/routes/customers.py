@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin, require_permission
 from app.db.session import get_db
-from app.models.customer import Customer, CustomerRate, FormPermission
-from app.models.identity import User
+from app.models.customer import Customer, CustomerRate
+from app.models.identity import FormPermission, User
 from app.schemas.customers import CustomerCreate, CustomerRateCreate, CustomerRateView, CustomerUpdate, CustomerView
 
 router = APIRouter(tags=["customers"])
