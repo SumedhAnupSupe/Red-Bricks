@@ -215,3 +215,29 @@ def test_sale_validation_rejects_missing_kiln_and_empty_quantities() -> None:
         headers=headers,
     )
     assert missing_kiln.status_code == 422
+
+
+def test_idempotency_key_cannot_be_reused_for_changed_payload() -> None:
+    client, sales_token, _, _ = setup_client()
+    customer_id = client.get(
+        "/api/v1/customers/active",
+        headers={"Authorization": f"Bearer {sales_token}"},
+    ).json()[0]["id"]
+    payload = {
+        "idempotency_key": str(uuid4()),
+        "challan_number": "RB-1008",
+        "sale_date": "2026-05-01",
+        "vehicle_number": "MH-15-AB-1234",
+        "customer_id": customer_id,
+        "quantity_4_inch": 100,
+        "kiln_4_inch": "4-1",
+    }
+    headers = {"Authorization": f"Bearer {sales_token}"}
+    first = client.post("/api/v1/sales", json=payload, headers=headers)
+    changed = client.post(
+        "/api/v1/sales",
+        json={**payload, "quantity_4_inch": 101},
+        headers=headers,
+    )
+    assert first.status_code == 201
+    assert changed.status_code == 409
