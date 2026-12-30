@@ -6,7 +6,6 @@ from sqlalchemy import Date, DateTime, ForeignKey, Integer, Numeric, String, Uui
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.models.customer import BrickSize
 
 
 class SaleRecord(Base):
