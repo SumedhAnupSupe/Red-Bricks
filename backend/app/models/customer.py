@@ -36,7 +36,7 @@ class CustomerRate(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     customer_id: Mapped[UUID] = mapped_column(ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False, index=True)
     brick_size: Mapped[BrickSize] = mapped_column(
-        Enum(BrickSize, name="brick_size", native_enum=False, values_callable=lambda values: [item.value for item in values]),
+        Enum(BrickSize, name="brick_size", native_enum=False, values_callable=lambda values: [item.value for item in values], length=16),
         nullable=False,
     )
     rate_per_1000: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
