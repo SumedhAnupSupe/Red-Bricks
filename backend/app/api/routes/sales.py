@@ -1,0 +1,86 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.api.deps import require_admin, require_permission
+from app.db.session import get_db
+from app.models.customer import BrickSize, Customer
+from app.models.identity import FormPermission, User
+from app.models.sales import SaleRecord
+from app.schemas.sales import SaleCreate, SaleView
+from app.services.rates import applicable_rate
+
+router = APIRouter(tags=["sales"])
+
+
+@router.post("/sales", response_model=SaleView, status_code=status.HTTP_201_CREATED)
+def create_sale(
+    payload: SaleCreate,
+    response: Response,
+    user: User = Depends(require_permission(FormPermission.SALES)),
+    db: Session = Depends(get_db),
+) -> SaleView:
+    existing = (
+        db.query(SaleRecord)
+        .filter(SaleRecord.idempotency_key == payload.idempotency_key)
+        .one_or_none()
+    )
+    if existing is not None:
+        response.status_code = status.HTTP_200_OK
+        return existing
+
+    customer = db.query(Customer).filter(Customer.id == payload.customer_id).one_or_none()
+    if customer is None or not customer.is_active:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Customer is unavailable")
+
+    rate_4 = None
+    rate_6 = None
+    if payload.quantity_4_inch:
+        rate_4 = applicable_rate(db, customer.id, BrickSize.FOUR_INCH, payload.sale_date)
+        if rate_4 is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No effective 4-inch rate exists for the sale date")
+    if payload.quantity_6_inch:
+        rate_6 = applicable_rate(db, customer.id, BrickSize.SIX_INCH, payload.sale_date)
+        if rate_6 is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No effective 6-inch rate exists for the sale date")
+
+    sale = SaleRecord(
+        idempotency_key=payload.idempotency_key,
+        challan_number=payload.challan_number,
+        sale_date=payload.sale_date,
+        vehicle_number=payload.vehicle_number,
+        customer_id=customer.id,
+        quantity_4_inch=payload.quantity_4_inch,
+        kiln_4_inch=payload.kiln_4_inch,
+        quantity_6_inch=payload.quantity_6_inch,
+        kiln_6_inch=payload.kiln_6_inch,
+        rate_4_inch_snapshot=rate_4.rate_per_1000 if rate_4 else None,
+        rate_6_inch_snapshot=rate_6.rate_per_1000 if rate_6 else None,
+        created_by=user.id,
+    )
+    db.add(sale)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = (
+            db.query(SaleRecord)
+            .filter(SaleRecord.idempotency_key == payload.idempotency_key)
+            .one_or_none()
+        )
+        if existing is not None:
+            response.status_code = status.HTTP_200_OK
+            return existing
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Sale could not be saved") from None
+    db.refresh(sale)
+    return sale
+
+
+@router.get("/admin/sales", response_model=list[SaleView])
+def list_sales(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> list[SaleView]:
+    return db.query(SaleRecord).order_by(SaleRecord.sale_date.desc(), SaleRecord.created_at.desc()).all()
