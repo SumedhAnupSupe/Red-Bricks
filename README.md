@@ -3,6 +3,7 @@
 Marathi-first internal Android application for brick production, sales and worker payments.
 
 ## Technology
+
 - Flutter / Dart Android client
 - FastAPI backend
 - Managed PostgreSQL for application data
@@ -10,11 +11,12 @@ Marathi-first internal Android application for brick production, sales and worke
 - Google Drive for photographs
 
 ## Repository layout
+
 - `mobile/` — Flutter application source
-- `backend/` — FastAPI service and tests
+- `backend/` — FastAPI service, database models, Alembic migrations and tests
 - `docs/` — product, architecture and compatibility documentation
 
-## Backend local checks
+## Backend local development
 
 From `backend/`:
 
@@ -22,12 +24,17 @@ From `backend/`:
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
+cp ../.env.example .env
+# Edit .env with a local PostgreSQL URL and a random JWT secret.
+alembic upgrade head
 ruff check .
 pytest -q
 uvicorn app.main:app --reload
 ```
 
-The health endpoint is available at `GET /health`.
+The health endpoint is `GET /health`. Versioned API routes are under `/api/v1`.
+
+To bootstrap the first administrator against the configured database, set `ADMIN_USERNAME`, `ADMIN_DISPLAY_NAME` and `ADMIN_PASSWORD` (at least 16 characters) in the server environment and run `python -m app.bootstrap_admin`. The command refuses to run if an administrator already exists. Do not commit those values.
 
 ## Mobile
 
@@ -43,6 +50,6 @@ flutter run
 
 ## Configuration and safety
 
-Copy `.env.example` to a local `.env` only for local development. Never commit credentials, Google service-account files, database URLs, signing keys, production workbook data or photographs.
+Never commit credentials, Google service-account files, database URLs, signing keys, production workbook data or photographs. The root `.env.example` contains placeholders only. Production settings reject the development JWT secret and non-PostgreSQL database URLs.
 
 No production integration or deployment is configured yet. See `AGENTS.md` and `docs/PROJECT_DELIVERABLES.md` for delivery and approval gates.
