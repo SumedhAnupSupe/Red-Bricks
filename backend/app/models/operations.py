@@ -3,7 +3,7 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, Uuid
+from sqlalchemy import CheckConstraint, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -21,6 +21,10 @@ class WorkerPaymentType(StrEnum):
 
 class ProductionRecord(Base):
     __tablename__ = "production_records"
+    __table_args__ = (
+        CheckConstraint("quantity_bricks >= 0", name="ck_production_quantity_non_negative"),
+        CheckConstraint("cage_count >= 0", name="ck_production_cage_count_non_negative"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     idempotency_key: Mapped[UUID] = mapped_column(Uuid, nullable=False, unique=True, index=True)
@@ -40,6 +44,7 @@ class ProductionRecord(Base):
 
 class WorkerPaymentRecord(Base):
     __tablename__ = "worker_payment_records"
+    __table_args__ = (CheckConstraint("amount > 0", name="ck_worker_payment_amount_positive"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     idempotency_key: Mapped[UUID] = mapped_column(Uuid, nullable=False, unique=True, index=True)
