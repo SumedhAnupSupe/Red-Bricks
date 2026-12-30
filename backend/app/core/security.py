@@ -32,7 +32,7 @@ def create_access_token(user_id: UUID, token_version: int = 0) -> tuple[str, int
 
 def decode_access_token(token: str) -> tuple[UUID, int]:
     settings = get_settings()
-    payload = jwt.decode(token, settings.jwt_secret.get_secret_value(), algorithms=["HS256"], issuer=settings.jwt_issuer, options={"require": ["sub", "exp", "iat", "iss", "type"]})
+    payload = jwt.decode(token, settings.jwt_secret.get_secret_value(), algorithms=["HS256"], issuer=settings.jwt_issuer, options={"require": ["sub", "exp", "iat", "iss", "type", "ver"]})
     if payload.get("type") != "access":
         raise jwt.InvalidTokenError("Wrong token type")
     return UUID(payload["sub"]), int(payload["ver"])
