@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import sessionmaker\nfrom sqlalchemy.pool import StaticPool
 
 from app.core.security import hash_password
 from app.db.base import Base
@@ -10,7 +10,7 @@ from app.models.identity import EmployeePermission, FormPermission, User
 
 
 def build_client():
-    engine = create_engine("sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False})
+    engine = create_engine("sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
