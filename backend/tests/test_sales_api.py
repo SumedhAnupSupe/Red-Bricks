@@ -63,7 +63,7 @@ def setup_client() -> tuple[TestClient, str, str, str]:
 
 
 def test_sales_employee_can_submit_and_rate_snapshot_is_preserved() -> None:
-    client, sales_token, _, _ = setup_client()
+    client, sales_token, admin_token, _ = setup_client()
     key = str(uuid4())
     payload = {
         "idempotency_key": key,
@@ -83,6 +83,12 @@ def test_sales_employee_can_submit_and_rate_snapshot_is_preserved() -> None:
     assert created.status_code == 201
     assert created.json()["rate_4_inch_snapshot"] == "5100.00"
     assert created.json()["rate_6_inch_snapshot"] == "7100.00"
+    jobs = client.get("/api/v1/admin/sync-jobs", headers={"Authorization": f"Bearer {admin_token}"})
+    assert jobs.status_code == 200
+    assert len(jobs.json()) == 1
+    assert jobs.json()[0]["submission_type"] == "sales"
+    assert jobs.json()[0]["submission_id"] == created.json()["id"]
+    assert jobs.json()[0]["status"] == "pending"
 
 
 def test_idempotent_retry_returns_original_sale_not_duplicate() -> None:
