@@ -1,9 +1,12 @@
 from functools import lru_cache
+
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
     app_env: str = "development"
     database_url: str = "sqlite+pysqlite:///:memory:"
     jwt_secret: SecretStr = SecretStr("development-only-change-me")
@@ -11,7 +14,14 @@ class Settings(BaseSettings):
     access_token_minutes: int = 20
     refresh_token_days: int = 14
 
-    @field_validator("database_url", mode="before")\n    @classmethod\n    def normalize_postgres_driver(cls, value: str) -> str:\n        if value.startswith("postgresql://"):\n            return value.replace("postgresql://", "postgresql+psycopg://", 1)\n        return value\n\n    @model_validator(mode="after")
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_postgres_driver(cls, value: str) -> str:
+        if isinstance(value, str) and value.startswith("postgresql://"):
+            return value.replace("postgresql://", "postgresql+psycopg://", 1)
+        return value
+
+    @model_validator(mode="after")
     def validate_production_secrets(self):
         if self.app_env.lower() == "production":
             secret = self.jwt_secret.get_secret_value()
@@ -20,6 +30,7 @@ class Settings(BaseSettings):
             if not self.database_url.startswith("postgresql+psycopg://"):
                 raise ValueError("DATABASE_URL must use PostgreSQL in production")
         return self
+
 
 @lru_cache
 def get_settings() -> Settings:
