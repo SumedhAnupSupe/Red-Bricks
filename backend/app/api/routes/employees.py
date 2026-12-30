@@ -9,7 +9,7 @@ from app.api.deps import require_admin
 from app.core.security import hash_password
 from app.db.session import get_db
 from app.models.identity import EmployeePermission, User
-from app.schemas.auth import CreateEmployeeRequest, UpdateEmployeeRequest, UserView
+from app.schemas.auth import CreateEmployeeRequest, ResetPasswordRequest, UpdateEmployeeRequest, UserView
 
 router = APIRouter(prefix="/admin/employees", tags=["employee administration"])
 
@@ -58,3 +58,21 @@ def update_employee(user_id: UUID, payload: UpdateEmployeeRequest, _: User = Dep
     db.commit()
     db.refresh(user)
     return view(user)
+
+
+@router.post("/{user_id}/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+def reset_employee_password(
+    user_id: UUID,
+    payload: ResetPasswordRequest,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> None:
+    user = db.query(User).options(selectinload(User.refresh_tokens)).filter(User.id == user_id, User.is_admin.is_(False)).one_or_none()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Employee not found")
+    user.password_hash = hash_password(payload.temporary_password)
+    now = datetime.now(timezone.utc)
+    for token in user.refresh_tokens:
+        if token.revoked_at is None:
+            token.revoked_at = now
+    db.commit()
