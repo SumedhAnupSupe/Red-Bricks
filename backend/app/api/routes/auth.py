@@ -19,7 +19,7 @@ def utc_datetime(value: datetime) -> datetime:
 
 def issue_tokens(db: Session, user: User) -> TokenPair:
     settings = get_settings()
-    access, expires_in = create_access_token(user.id)
+    access, expires_in = create_access_token(user.id, user.token_version)
     refresh, digest = create_refresh_token()
     db.add(RefreshToken(user_id=user.id, token_hash=digest, expires_at=datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_days)))
     db.commit()
