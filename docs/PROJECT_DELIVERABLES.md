@@ -9,7 +9,7 @@
 > **Photographs:** Google Drive  
 > **UI language:** Marathi  
 > **Distribution:** Signed Android APK  
-> **Status:** Planning baseline; implementation has not started.
+> **Status:** Active implementation on `feat/m1-foundation`; see `docs/engineering-status.md` for evidence and verification gates.
 
 ---
 
