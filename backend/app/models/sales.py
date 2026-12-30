@@ -2,10 +2,11 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, Numeric, String, Uuid
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.customer import BrickSize
 
 
 class SaleRecord(Base):
@@ -16,6 +17,11 @@ class SaleRecord(Base):
     challan_number: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     sale_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     vehicle_number: Mapped[str] = mapped_column(String(40), nullable=False)
+    brick_size: Mapped[BrickSize] = mapped_column(
+        Enum(BrickSize, name="sale_brick_size", native_enum=False, values_callable=lambda values: [item.value for item in values], length=16),
+        nullable=False,
+    )
+    has_additional_4_inch: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     customer_id: Mapped[UUID] = mapped_column(ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False, index=True)
     quantity_4_inch: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     kiln_4_inch: Mapped[str | None] = mapped_column(String(100), nullable=True)
