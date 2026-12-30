@@ -27,7 +27,6 @@ def upgrade() -> None:
         sa.Column("rate_6_inch_snapshot", sa.Numeric(12, 2), nullable=True),
         sa.Column("created_by", uuid_type, sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint("idempotency_key", name="uq_sale_records_idempotency_key"),
     )
     op.create_index("ix_sale_records_idempotency_key", "sale_records", ["idempotency_key"], unique=True)
     op.create_index("ix_sale_records_challan_number", "sale_records", ["challan_number"])
