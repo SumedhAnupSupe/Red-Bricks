@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     jwt_issuer: str = "red-bricks-api"
     access_token_minutes: int = 20
     refresh_token_days: int = 14
+    google_service_account_json: SecretStr | None = None
+    google_drive_folder_id: str | None = None
+    max_photo_bytes: int = 3_000_000
+    require_employee_photos: bool = False
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -29,6 +33,10 @@ class Settings(BaseSettings):
                 raise ValueError("JWT_SECRET must be a unique secret of at least 32 characters in production")
             if not self.database_url.startswith("postgresql+psycopg://"):
                 raise ValueError("DATABASE_URL must use PostgreSQL in production")
+            if self.require_employee_photos and (
+                self.google_service_account_json is None or not self.google_drive_folder_id
+            ):
+                raise ValueError("Google Drive credentials and folder ID are required when employee photos are mandatory")
         return self
 
 
