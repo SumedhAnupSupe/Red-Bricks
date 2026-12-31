@@ -322,7 +322,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: Text(module.title, style: const TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: Text(module.subtitle),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => module.screen)),
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => module.screen));
+                  await _loadPendingCount();
+                },
               ),
             ),
           if (isAdmin) ...[
