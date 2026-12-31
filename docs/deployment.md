@@ -32,6 +32,10 @@ Configure these in Vercel Project Settings → Environment Variables. Never comm
 | `JWT_ISSUER` | Recommended | Keep `red-bricks-api` unless issuer migration is planned. |
 | `ACCESS_TOKEN_MINUTES` | Optional | Defaults to 20. |
 | `REFRESH_TOKEN_DAYS` | Optional | Defaults to 14. |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | Required for photo uploads | Service-account JSON stored as a Vercel secret; never commit it. |
+| `GOOGLE_DRIVE_FOLDER_ID` | Required for photo uploads | Dedicated Drive folder shared with the service-account email. |
+| `MAX_PHOTO_BYTES` | Optional | Defaults to 3,000,000 bytes; database constraint caps photos at 3 MB. |
+| `REQUIRE_EMPLOYEE_PHOTOS` | Optional | Set to `true` only after the Drive folder and upload flow are verified. |
 
 Use a managed PostgreSQL service with TLS and a connection pool sized for serverless
 concurrency. The current SQLAlchemy engine is deliberately configured with a small
@@ -62,6 +66,21 @@ the production database URL and these temporary environment variables:
 
 The bootstrap command refuses to create another administrator if one already exists.
 Use a secure terminal/secret manager; never paste credentials into chat or commit them.
+
+## Google Drive photo storage
+
+The backend now has a Google Drive adapter and a photo upload endpoint. Production and
+sales photos are validated as JPEG, PNG or WebP, limited to 3 MB, and uploaded with
+generated filenames. The mobile app compresses photos to JPEG before upload. Share only
+the dedicated destination folder with the service-account email; do not enable public
+link sharing. The photo upload API is idempotent and the resulting photo asset ID is
+attached to the employee submission.
+
+The Drive adapter is covered by a fake-storage API test. No live Drive folder or service
+account has been configured or used in this repository. Configure credentials only in a
+secure environment, verify upload and folder permissions with a non-production folder,
+then set `REQUIRE_EMPLOYEE_PHOTOS=true` for production so the API rejects submissions
+without an attached photo.
 
 ## Serverless limitations and integration worker
 
