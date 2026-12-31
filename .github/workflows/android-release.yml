@@ -92,15 +92,15 @@ jobs:
           )
           source = imports + source
           properties_setup = (
-              "\\nval keystoreProperties = Properties()\\n"
-              'val keystorePropertiesFile = rootProject.file("key.properties")\\n'
-              "if (keystorePropertiesFile.exists()) {\\n"
-              "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\\n"
-              "}\\n"
+              "\nval keystoreProperties = Properties()\n"
+              'val keystorePropertiesFile = rootProject.file("key.properties")\n'
+              "if (keystorePropertiesFile.exists()) {\n"
+              "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
+              "}\n"
           )
-          if "\\nandroid {" not in source:
+          if "\nandroid {" not in source:
               raise SystemExit("Unexpected Flutter Gradle template; android block was not found.")
-          source = source.replace("\\nandroid {", properties_setup + "\\nandroid {", 1)
+          source = source.replace("\nandroid {", properties_setup + "\nandroid {", 1)
           signing = """    signingConfigs {
                   create("release") {
                       keyAlias = keystoreProperties["keyAlias"] as String
