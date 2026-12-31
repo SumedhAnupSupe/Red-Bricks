@@ -185,4 +185,28 @@ void main() {
     expect(requests, 2);
   });
 
+
+
+  test('downloadPhoto returns authenticated image bytes and content type', () async {
+    final client = ApiClient(
+      storage: MemorySecureStore({'access_token': 'test-access-token'}),
+      client: MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/api/v1/photos/photo-id/content');
+        expect(request.headers['authorization'], 'Bearer test-access-token');
+        return http.Response.bytes(
+          [0xff, 0xd8, 0xff, 0x01],
+          200,
+          headers: {'content-type': 'image/jpeg'},
+        );
+      }),
+    );
+    await client.restore();
+
+    final result = await client.downloadPhoto('photo-id');
+    expect(result['mime_type'], 'image/jpeg');
+    expect(result['bytes'], isA<Uint8List>());
+    expect((result['bytes'] as Uint8List).first, 0xff);
+  });
+
 }
