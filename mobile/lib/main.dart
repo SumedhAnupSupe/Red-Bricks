@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
 import 'core/api_client.dart';
@@ -855,27 +859,132 @@ class _SyncAdminScreenState extends State<SyncAdminScreen> {
   );
 }
 
-abstract class SubmissionForm<T extends StatefulWidget> extends State<T> {
+abstract class PhotoAttachmentField extends StatefulWidget {
+  const PhotoAttachmentField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Uint8List? value;
+  final ValueChanged<Uint8List?> onChanged;
+
+  @override
+  State<PhotoAttachmentField> createState() => _PhotoAttachmentFieldState();
+}
+
+class _PhotoAttachmentFieldState extends State<PhotoAttachmentField> {
+  bool busy = false;
+  String? error;
+
+  Future<void> _pick(ImageSource source) async {
+    setState(() { busy = true; error = null; });
+    try {
+      final picked = await ImagePicker().pickImage(source: source);
+      if (picked == null) return;
+      final original = await picked.readAsBytes();
+      final decoded = img.decodeImage(original);
+      if (decoded == null) {
+        setState(() => error = 'फोटो वाचता आला नाही. दुसरा फोटो निवडा.');
+        return;
+      }
+      final resized = decoded.width > 1600
+          ? img.copyResize(decoded, width: 1600)
+          : decoded;
+      final compressed = Uint8List.fromList(img.encodeJpg(resized, quality: 82));
+      if (compressed.length > 3000000) {
+        setState(() => error = 'फोटो ३ MB पेक्षा मोठा आहे. कमी आकाराचा फोटो निवडा.');
+        return;
+      }
+      widget.onChanged(compressed);
+    } catch (_) {
+      if (mounted) setState(() => error = 'फोटो निवडता आला नाही. पुन्हा प्रयत्न करा.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('फोटो (आवश्यक)', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            if (widget.value != null)
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(
+                      widget.value!,
+                      width: 112,
+                      height: 88,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text('फोटो तयार आहे • ${(widget.value!.length / 1024).toStringAsFixed(0)} KB')),
+                  IconButton(
+                    tooltip: 'फोटो काढा',
+                    onPressed: busy ? null : () => widget.onChanged(null),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ],
+              )
+            else
+              const Text('नोंद पाठवण्यापूर्वी फोटो जोडा.'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => _pick(ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: const Text('कॅमेरा'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => _pick(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('गॅलरी'),
+                ),
+              ],
+            ),
+            if (busy) const LinearProgressIndicator(),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+          ],
+        ),
+      );
+}
+
+class SubmissionForm<T extends StatefulWidget> extends State<T> {
   bool busy = false;
   String? message;
   bool success = false;
+  bool queuedOffline = false;
   // Keep the key for the lifetime of an in-progress form. If the server accepts
   // a request but the response is lost, retrying this form must be idempotent.
   String submissionKey = const Uuid().v4();
 
   Future<void> send(Future<Map<String, dynamic>> Function() action) async {
-    setState(() { busy = true; message = null; success = false; });
+    setState(() { busy = true; message = null; success = false; queuedOffline = false; });
     try {
       final result = await action();
       setState(() {
-        success = result['queued_offline'] != true;
-        message = success
-            ? 'नोंद यशस्वीरीत्या जतन झाली.'
-            : 'इंटरनेट उपलब्ध नाही. नोंद सुरक्षितपणे जतन केली आहे; पुढील लॉगिनवेळी इंटरनेट उपलब्ध असल्यास पाठवली जाईल.';
+        success = true;
+        queuedOffline = result['queued_offline'] == true;
+        message = queuedOffline
+            ? 'इंटरनेट उपलब्ध नाही. नोंद सुरक्षितपणे जतन केली आहे; पुढील लॉगिनवेळी इंटरनेट उपलब्ध असल्यास पाठवली जाईल.'
+            : 'नोंद यशस्वीरीत्या जतन झाली.';
         submissionKey = const Uuid().v4();
       });
     } on ApiException catch (e) {
-      setState(() { message = e.message; });
+      setState(() { message = e.message; success = false; queuedOffline = false; });
     } catch (_) {
       setState(() { message = 'नोंद जतन करता आली नाही. पुन्हा प्रयत्न करा.'; });
     } finally {
@@ -887,7 +996,7 @@ abstract class SubmissionForm<T extends StatefulWidget> extends State<T> {
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text(message!, style: TextStyle(color: success ? Colors.green.shade700 : Colors.red.shade700)),
+          child: Text(message!, style: TextStyle(color: queuedOffline ? Colors.orange.shade800 : success ? Colors.green.shade700 : Colors.red.shade700)),
         );
 
   Widget field(TextEditingController controller, String label, {TextInputType keyboard = TextInputType.text, bool required = true}) =>
@@ -949,6 +1058,7 @@ class _ProductionFormState extends SubmissionForm<ProductionForm> {
   final kiln = TextEditingController();
   String size = '4_inch';
   DateTime productionDate = DateTime.now();
+  Uint8List? photoBytes;
 
   @override
   void dispose() { challan.dispose(); worker.dispose(); quantity.dispose(); cages.dispose(); kiln.dispose(); super.dispose(); }
@@ -964,16 +1074,24 @@ class _ProductionFormState extends SubmissionForm<ProductionForm> {
       setState(() => message = 'प्रमाण आणि पिंजरे संख्या योग्य भरा.');
       return;
     }
-    await send(() => widget.api.submit('/api/v1/production', {
-      'idempotency_key': submissionKey,
-      'challan_number': challan.text.trim(),
-      'production_date': dateValue(productionDate),
-      'worker_name': worker.text.trim(),
-      'brick_size': size,
-      'quantity_bricks': q,
-      'cage_count': cageCount,
-      'kiln_number': kiln.text.trim(),
-    }));
+    if (photoBytes == null) {
+      setState(() => message = 'कृपया उत्पादनाचा फोटो जोडा.');
+      return;
+    }
+    await send(() async {
+      final photo = await widget.api.uploadPhoto('production', submissionKey, photoBytes!);
+      return widget.api.submit('/api/v1/production', {
+        'idempotency_key': submissionKey,
+        'challan_number': challan.text.trim(),
+        'production_date': dateValue(productionDate),
+        'worker_name': worker.text.trim(),
+        'brick_size': size,
+        'quantity_bricks': q,
+        'cage_count': cageCount,
+        'kiln_number': kiln.text.trim(),
+        'photo_id': photo['id'],
+      });
+    });
   }
 
   @override
@@ -994,6 +1112,7 @@ class _ProductionFormState extends SubmissionForm<ProductionForm> {
       field(quantity, 'विटांचे प्रमाण', keyboard: TextInputType.number),
       field(cages, 'पिंजरे संख्या', keyboard: TextInputType.number),
       field(kiln, 'भट्टी क्रमांक'),
+      PhotoAttachmentField(value: photoBytes, onChanged: (value) => setState(() => photoBytes = value)),
       submitButton(),
     ]),
   );
@@ -1074,6 +1193,7 @@ class _SalesFormState extends SubmissionForm<SalesForm> {
   bool additional4 = false;
   bool loadingCustomers = true;
   DateTime saleDate = DateTime.now();
+  Uint8List? photoBytes;
 
   @override
   void initState() { super.initState(); _loadCustomers(); }
@@ -1118,19 +1238,27 @@ class _SalesFormState extends SubmissionForm<SalesForm> {
       setState(() => message = 'अतिरिक्त ४ इंच विटांचे प्रमाण आणि भट्टी क्रमांक भरा.');
       return;
     }
-    await send(() => widget.api.submit('/api/v1/sales', {
-      'idempotency_key': submissionKey,
-      'challan_number': challan.text.trim(),
-      'sale_date': dateValue(saleDate),
-      'vehicle_number': vehicle.text.trim(),
-      'customer_id': customerId,
-      'brick_size': size,
-      'has_additional_4_inch': size == '6_inch' ? additional4 : null,
-      'quantity_4_inch': q4,
-      'kiln_4_inch': q4 > 0 ? kiln4.text.trim() : null,
-      'quantity_6_inch': q6,
-      'kiln_6_inch': q6 > 0 ? kiln6.text.trim() : null,
-    }));
+    if (photoBytes == null) {
+      setState(() => message = 'कृपया विक्रीचा फोटो जोडा.');
+      return;
+    }
+    await send(() async {
+      final photo = await widget.api.uploadPhoto('sales', submissionKey, photoBytes!);
+      return widget.api.submit('/api/v1/sales', {
+        'idempotency_key': submissionKey,
+        'challan_number': challan.text.trim(),
+        'sale_date': dateValue(saleDate),
+        'vehicle_number': vehicle.text.trim(),
+        'customer_id': customerId,
+        'brick_size': size,
+        'has_additional_4_inch': size == '6_inch' ? additional4 : null,
+        'quantity_4_inch': q4,
+        'kiln_4_inch': q4 > 0 ? kiln4.text.trim() : null,
+        'quantity_6_inch': q6,
+        'kiln_6_inch': q6 > 0 ? kiln6.text.trim() : null,
+        'photo_id': photo['id'],
+      });
+    });
   }
 
   @override
@@ -1177,6 +1305,7 @@ class _SalesFormState extends SubmissionForm<SalesForm> {
                   field(kiln4, '४ इंच भट्टी क्रमांक'),
                 ],
               ],
+              PhotoAttachmentField(value: photoBytes, onChanged: (value) => setState(() => photoBytes = value)),
               submitButton(),
             ],
           ]),
