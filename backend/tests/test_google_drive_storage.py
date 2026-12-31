@@ -6,8 +6,10 @@ from app.services import photo_storage
 class FakeRequest:
     def __init__(self, result: dict):
         self.result = result
+        self.num_retries: int | None = None
 
     def execute(self, num_retries: int = 0) -> dict:
+        self.num_retries = num_retries
         return self.result
 
 
@@ -16,18 +18,22 @@ class FakeDriveFiles:
         self.matches = matches
         self.list_arguments: dict | None = None
         self.create_arguments: dict | None = None
+        self.list_request: FakeRequest | None = None
+        self.create_request: FakeRequest | None = None
 
     def list(self, **kwargs):
         self.list_arguments = kwargs
-        return FakeRequest({"files": self.matches})
+        self.list_request = FakeRequest({"files": self.matches})
+        return self.list_request
 
     def create(self, **kwargs):
         self.create_arguments = kwargs
-        return FakeRequest({
+        self.create_request = FakeRequest({
             "id": "created-drive-file",
             "name": kwargs["body"]["name"],
             "appProperties": kwargs["body"]["appProperties"],
         })
+        return self.create_request
 
 
 class FakeDriveService:
@@ -76,6 +82,7 @@ def test_drive_upload_recovers_existing_file_by_idempotency_key(monkeypatch):
     assert files.create_arguments is None
     assert "123e4567-e89b-12d3-a456-426614174000" in files.list_arguments["q"]
     assert files.list_arguments["includeItemsFromAllDrives"] is True
+    assert files.list_request.num_retries == 1
 
 
 def test_drive_upload_stores_idempotency_key_on_new_file(monkeypatch):
@@ -94,3 +101,4 @@ def test_drive_upload_stores_idempotency_key_on_new_file(monkeypatch):
         "redBricksIdempotencyKey": key
     }
     assert files.create_arguments["supportsAllDrives"] is True
+    assert files.create_request.num_retries == 0
