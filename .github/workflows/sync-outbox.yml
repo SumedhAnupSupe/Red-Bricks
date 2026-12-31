@@ -1,0 +1,32 @@
+name: Sync Google Sheets outbox
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: red-bricks-sheets-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-one:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Process one pending submission
+        env:
+          API_URL: ${{ secrets.RED_BRICKS_API_URL }}
+          WORKER_SECRET: ${{ secrets.SYNC_WORKER_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$API_URL" ] || [ -z "$WORKER_SECRET" ]; then
+            echo "::error::Configure RED_BRICKS_API_URL and SYNC_WORKER_SECRET repository secrets."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer $WORKER_SECRET" \
+            "$API_URL/api/v1/internal/sync/run"
