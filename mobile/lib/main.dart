@@ -291,6 +291,34 @@ class _EmployeeAdminScreenState extends State<EmployeeAdminScreen> {
     }
     u.dispose(); n.dispose(); p.dispose();
   }
+
+  Future<void> _permissions(Map<String, dynamic> item) async {
+    final selected = (item['permissions'] as List<dynamic>? ?? []).cast<String>().toSet();
+    const options = {'production': 'उत्पादन', 'sales': 'विक्री', 'worker_payment': 'कामगार पेमेंट'};
+    final ok = await showDialog<bool>(context: context, builder: (dialogContext) =>
+      StatefulBuilder(builder: (context, refresh) => AlertDialog(
+        title: const Text('परवानग्या बदला'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final entry in options.entries)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(entry.value),
+              value: selected.contains(entry.key),
+              onChanged: (value) => refresh(() { if (value == true) { selected.add(entry.key); } else { selected.remove(entry.key); } }),
+            ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('रद्द करा')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('जतन करा')),
+        ],
+      )));
+    if (ok == true) {
+      try {
+        await widget.api.updateEmployee(item['id'] as String, {'permissions': selected.toList()});
+        await _load();
+      } on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+    }
+  }
   Future<void> _active(Map<String, dynamic> item, bool value) async {
     try { await widget.api.updateEmployee(item['id'] as String, {'is_active': value}); await _load(); }
     on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
@@ -320,7 +348,7 @@ class _EmployeeAdminScreenState extends State<EmployeeAdminScreen> {
             ListTile(title: Text(value['display_name'] as String? ?? ''), subtitle: Text('@${value['username']}')),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Align(alignment: Alignment.centerLeft, child: Text('परवानग्या: ${(value['permissions'] as List<dynamic>? ?? []).map((v) => labels[v] ?? v).join(', ')}'))),
             SwitchListTile(title: const Text('सक्रिय खाते'), value: value['is_active'] == true, onChanged: (v) => _active(value, v)),
-            Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => _reset(value), icon: const Icon(Icons.password), label: const Text('पासवर्ड रीसेट'))),
+            Wrap(alignment: WrapAlignment.end, children: [TextButton.icon(onPressed: () => _permissions(value), icon: const Icon(Icons.tune), label: const Text('परवानग्या')), TextButton.icon(onPressed: () => _reset(value), icon: const Icon(Icons.password), label: const Text('पासवर्ड रीसेट'))]),
           ])),
     ])),
   );
@@ -365,7 +393,92 @@ class _CustomerAdminScreenState extends State<CustomerAdminScreen> {
     body: loading ? const Center(child: CircularProgressIndicator()) : RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [
       if (error != null) Text(error!),
       for (final value in items)
-        if (value is Map<String, dynamic>) Card(child: SwitchListTile(title: Text(value['name'] as String? ?? ''), subtitle: Text(value['is_active'] == true ? 'सक्रिय' : 'निष्क्रिय'), value: value['is_active'] == true, onChanged: (v) => _toggle(value, v))),
+        if (value is Map<String, dynamic>) Card(child: Column(children: [
+          SwitchListTile(title: Text(value['name'] as String? ?? ''), subtitle: Text(value['is_active'] == true ? 'सक्रिय' : 'निष्क्रिय'), value: value['is_active'] == true, onChanged: (v) => _toggle(value, v)),
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => CustomerRatesScreen(api: widget.api, customer: value))), icon: const Icon(Icons.currency_rupee), label: const Text('दर व्यवस्थापन'))),
+        ])),
+    ])),
+  );
+}
+
+
+class CustomerRatesScreen extends StatefulWidget {
+  const CustomerRatesScreen({super.key, required this.api, required this.customer});
+  final ApiClient api;
+  final Map<String, dynamic> customer;
+  @override
+  State<CustomerRatesScreen> createState() => _CustomerRatesScreenState();
+}
+class _CustomerRatesScreenState extends State<CustomerRatesScreen> {
+  List<dynamic> rates = [];
+  bool loading = true;
+  String? error;
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    try {
+      final data = await widget.api.customerRates(widget.customer['id'] as String);
+      if (mounted) setState(() { rates = data; loading = false; error = null; });
+    } on ApiException catch (e) { if (mounted) setState(() { error = e.message; loading = false; }); }
+  }
+  Future<void> _add() async {
+    final amount = TextEditingController();
+    var size = '4_inch';
+    var date = DateTime.now();
+    final ok = await showDialog<bool>(context: context, builder: (dialogContext) =>
+      StatefulBuilder(builder: (context, refresh) => AlertDialog(
+        title: const Text('नवीन दर नोंदवा'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            initialValue: size,
+            decoration: const InputDecoration(labelText: 'वीट आकार'),
+            items: const [DropdownMenuItem(value: '4_inch', child: Text('४ इंच')), DropdownMenuItem(value: '6_inch', child: Text('६ इंच'))],
+            onChanged: (value) { if (value != null) refresh(() => size = value); },
+          ),
+          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'प्रति १००० विटांचा दर (₹)')),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: Text('लागू दिनांक: ${date.day}/${date.month}/${date.year}')),
+            TextButton(onPressed: () async { final picked = await showDatePicker(context: context, initialDate: date, firstDate: DateTime(2020), lastDate: DateTime(2100)); if (picked != null) refresh(() => date = picked); }, child: const Text('बदला')),
+          ]),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('रद्द करा')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('जतन करा')),
+        ],
+      )));
+    if (ok == true) {
+      final parsed = double.tryParse(amount.text.trim());
+      if (parsed == null || parsed < 0) {
+        if (mounted) setState(() => error = 'कृपया योग्य दर भरा.');
+      } else {
+        try {
+          await widget.api.createCustomerRate(widget.customer['id'] as String, {
+            'brick_size': size,
+            'rate_per_1000': parsed.toStringAsFixed(2),
+            'effective_from': '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+          });
+          await _load();
+        } on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+      }
+    }
+    amount.dispose();
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('${widget.customer['name']} — दर')),
+    floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.add), label: const Text('नवीन दर')),
+    body: loading ? const Center(child: CircularProgressIndicator()) : RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [
+      const Text('दर प्रति १००० विटांसाठी आहेत. नवीन दर लागू दिनांकानुसार जतन होतात; जुने दर बदलले जात नाहीत.'),
+      if (error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+      if (rates.isEmpty) const Padding(padding: EdgeInsets.only(top: 16), child: Text('दर नोंदी उपलब्ध नाहीत.')),
+      for (final value in rates)
+        if (value is Map<String, dynamic>)
+          Card(child: ListTile(
+            title: Text(value['brick_size'] == '4_inch' ? '४ इंच' : '६ इंच'),
+            subtitle: Text('लागू दिनांक: ${value['effective_from']}'),
+            trailing: Text('₹${value['rate_per_1000']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+          )),
     ])),
   );
 }
