@@ -1,0 +1,105 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:red_bricks/core/api_client.dart';
+
+class MemorySecureStore implements SecureStore {
+  MemorySecureStore([Map<String, String>? initial]) : values = initial ?? {};
+
+  final Map<String, String> values;
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
+
+void main() {
+  const payload = {
+    'idempotency_key': '123e4567-e89b-12d3-a456-426614174000',
+    'challan_number': 'OFFLINE-001',
+  };
+
+  test('transport failure queues a submission and successful sync removes it', () async {
+    var online = false;
+    final store = MemorySecureStore({'access_token': 'test-access-token'});
+    final client = ApiClient(
+      storage: store,
+      client: MockClient((request) async {
+        if (!online) throw http.ClientException('offline');
+        return http.Response('{}', 201);
+      }),
+    );
+    await client.restore();
+
+    final result = await client.submit('/api/v1/production', payload);
+    expect(result['queued_offline'], isTrue);
+    expect(await client.pendingSubmissionCount(), 1);
+
+    online = true;
+    expect(await client.syncPendingSubmissions(), 0);
+    expect(await client.pendingSubmissionCount(), 0);
+    expect(store.values.containsKey('pending_submissions_v1'), isFalse);
+  });
+
+  test('HTTP validation errors are not queued', () async {
+    final client = ApiClient(
+      storage: MemorySecureStore({'access_token': 'test-access-token'}),
+      client: MockClient((request) async =>
+          http.Response('{"detail":"invalid field"}', 422)),
+    );
+    await client.restore();
+
+    await expectLater(
+      client.submit('/api/v1/production', payload),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.statusCode, 'statusCode', 422),
+      ),
+    );
+    expect(await client.pendingSubmissionCount(), 0);
+  });
+
+  test('server failure during sync preserves the queued submission', () async {
+    var online = false;
+    final store = MemorySecureStore({'access_token': 'test-access-token'});
+    final client = ApiClient(
+      storage: store,
+      client: MockClient((request) async {
+        if (!online) throw http.ClientException('offline');
+        return http.Response('{"detail":"temporary failure"}', 503);
+      }),
+    );
+    await client.restore();
+
+    await client.submit('/api/v1/production', payload);
+    online = true;
+    expect(await client.syncPendingSubmissions(), 1);
+    expect(await client.pendingSubmissionCount(), 1);
+  });
+
+  test('malformed persisted queue fails closed', () async {
+    final client = ApiClient(
+      storage: MemorySecureStore({
+        'pending_submissions_v1': '{"not":"a list"}',
+        'access_token': 'test-access-token',
+      }),
+      client: MockClient((request) async => http.Response('{}', 200)),
+    );
+    await client.restore();
+
+    await expectLater(
+      client.pendingSubmissionCount(),
+      throwsA(isA<ApiException>()),
+    );
+  });
+}
