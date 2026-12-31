@@ -1,6 +1,7 @@
 import hmac
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from google.auth.exceptions import GoogleAuthError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -24,6 +25,6 @@ def run_one_sync_job(
         raise HTTPException(status_code=401, detail="Invalid sync worker credentials")
     try:
         adapter = build_adapter()
-    except (RuntimeError, ValueError):
+    except (RuntimeError, ValueError, GoogleAuthError):
         raise HTTPException(status_code=503, detail="Google Sheets integration is not configured") from None
     return process_one(db, adapter)
