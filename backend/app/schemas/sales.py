@@ -80,5 +80,6 @@ class SaleView(BaseModel):
     review_note: str | None
     reviewed_by: UUID | None
     reviewed_at: datetime | None
+    photo_id: UUID | None
     created_by: UUID
     created_at: datetime
