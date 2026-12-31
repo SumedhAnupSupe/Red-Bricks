@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     refresh_token_days: int = 14
     google_service_account_json: SecretStr | None = None
     google_drive_folder_id: str | None = None
+    google_spreadsheet_id: str | None = None
+    sync_worker_secret: SecretStr | None = None
     max_photo_bytes: int = 3_000_000
     require_employee_photos: bool = False
 
