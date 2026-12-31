@@ -76,5 +76,9 @@ class SaleView(BaseModel):
     kiln_6_inch: str | None
     rate_4_inch_snapshot: Decimal | None
     rate_6_inch_snapshot: Decimal | None
+    review_status: str
+    review_note: str | None
+    reviewed_by: UUID | None
+    reviewed_at: datetime | None
     created_by: UUID
     created_at: datetime
