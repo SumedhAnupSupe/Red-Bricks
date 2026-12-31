@@ -1,7 +1,30 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:red_bricks/core/api_client.dart';
 import 'package:red_bricks/main.dart';
+
+class _WidgetMemoryStore implements SecureStore {
+  _WidgetMemoryStore(this.values);
+
+  final Map<String, String> values;
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
 
 void main() {
   testWidgets('login screen renders Marathi employee login', (tester) async {
@@ -16,23 +39,9 @@ void main() {
     expect(find.text('वापरकर्तानाव'), findsOneWidget);
     expect(find.text('लॉगिन करा'), findsOneWidget);
   });
-}
 
-
-class _WidgetMemoryStore implements SecureStore {
-  final Map<String, String> values;
-  _WidgetMemoryStore(this.values);
-
-  @override
-  Future<String?> read(String key) async => values[key];
-
-  @override
-  Future<void> write(String key, String value) async => values[key] = value;
-
-  @override
-  Future<void> delete(String key) async => values.remove(key);
-  
-  testWidgets('home shows the signed-in employee pending submission count', (tester) async {
+  testWidgets('home shows the signed-in employee pending submission count',
+      (tester) async {
     final store = _WidgetMemoryStore({
       'access_token': 'employee-token',
       'user_id': 'employee-a',
@@ -57,22 +66,23 @@ class _WidgetMemoryStore implements SecureStore {
     );
     await api.restore();
 
-    await tester.pumpWidget(MaterialApp(
-      home: HomeScreen(
-        api: api,
-        user: {
-          'username': 'worker-a',
-          'display_name': 'कामगार अ',
-          'permissions': ['production'],
-          'is_admin': false,
-        },
-        onSignOut: () async {},
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          api: api,
+          user: {
+            'username': 'worker-a',
+            'display_name': 'कामगार अ',
+            'permissions': ['production'],
+            'is_admin': false,
+          },
+          onSignOut: () async {},
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('प्रलंबित नोंदी: 1'), findsOneWidget);
     expect(find.text('आता सिंक करा'), findsOneWidget);
   });
-
 }
