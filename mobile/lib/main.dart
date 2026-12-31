@@ -828,34 +828,83 @@ class SyncAdminScreen extends StatefulWidget {
   @override
   State<SyncAdminScreen> createState() => _SyncAdminScreenState();
 }
+
 class _SyncAdminScreenState extends State<SyncAdminScreen> {
   List<dynamic> items = [];
   bool loading = true;
   String? error;
+
   @override
   void initState() { super.initState(); _load(); }
+
   Future<void> _load() async {
-    try { final data = await widget.api.syncJobs(); if (mounted) setState(() { items = data; loading = false; error = null; }); }
-    on ApiException catch (e) { if (mounted) setState(() { error = e.message; loading = false; }); }
+    try {
+      final data = await widget.api.syncJobs();
+      if (mounted) setState(() { items = data; loading = false; error = null; });
+    } on ApiException catch (e) {
+      if (mounted) setState(() { error = e.message; loading = false; });
+    }
   }
+
   Future<void> _retry(String id) async {
-    try { await widget.api.retrySyncJob(id); await _load(); }
-    on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+    try {
+      await widget.api.retrySyncJob(id);
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    }
   }
+
+  String _statusLabel(dynamic status) => switch (status) {
+    'pending' => 'प्रलंबित',
+    'processing' => 'प्रक्रियेत',
+    'synced' => 'सिंक पूर्ण',
+    'failed' => 'अयशस्वी',
+    'manual_review' => 'मॅन्युअल तपासणी आवश्यक',
+    _ => '$status',
+  };
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('स्प्रेडशीट सिंक')),
-    body: loading ? const Center(child: CircularProgressIndicator()) : RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('Google Sheets worker अद्याप जोडलेला नाही. येथे आउटबॉक्स स्थिती पाहता व अयशस्वी नोंदी पुन्हा रांगेत ठेवता येतात.'),
-      if (error != null) Text(error!),
-      for (final value in items)
-        if (value is Map<String, dynamic>)
-          Card(child: ListTile(
-            title: Text('${value['submission_type']} • ${value['status']}'),
-            subtitle: Text('प्रयत्न: ${value['attempt_count']}${value['last_error'] == null ? '' : '\n${value['last_error']}'}'),
-            trailing: value['status'] == 'failed' ? IconButton(onPressed: () => _retry(value['id'] as String), icon: const Icon(Icons.refresh)) : null,
-          )),
-    ])),
+    body: loading
+      ? const Center(child: CircularProgressIndicator())
+      : RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            const Text('कॉन्फिगर केलेला worker दर ५ मिनिटांनी एक प्रलंबित नोंद पाठवतो. सिंक पूर्ण होईपर्यंत नोंद प्रलंबित राहते.'),
+            const SizedBox(height: 8),
+            const Text('मॅन्युअल तपासणी आवश्यक म्हणजे Google Sheets मधील परिणाम अनिश्चित आहे किंवा दुरुस्तीची पद्धत मंजूर झालेली नाही. अशा नोंदी पुन्हा पाठवू नका; आधी शीट तपासा.'),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+            if (items.isEmpty) const Padding(
+              padding: EdgeInsets.only(top: 20),
+              child: Text('सिंक नोंदी उपलब्ध नाहीत.'),
+            ),
+            for (final value in items)
+              if (value is Map<String, dynamic>)
+                Card(
+                  child: ListTile(
+                    title: Text('${value['submission_type']} • ${_statusLabel(value['status'])}'),
+                    subtitle: Text(
+                      'प्रयत्न: ${value['attempt_count']}'
+                      '${value['spreadsheet_row'] == null ? '' : '\nशीट रेंज: ${value['spreadsheet_row']}'}'
+                      '${value['last_error'] == null ? '' : '\n${value['last_error']}'}',
+                    ),
+                    trailing: value['status'] == 'failed'
+                        ? IconButton(
+                            tooltip: 'पुन्हा प्रयत्न करा',
+                            onPressed: () => _retry(value['id'] as String),
+                            icon: const Icon(Icons.refresh),
+                          )
+                        : null,
+                  ),
+                ),
+          ]),
+        ),
   );
 }
 
