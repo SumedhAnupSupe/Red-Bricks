@@ -129,7 +129,7 @@ workbook.
 
 ## Signed release APK workflow
 
-A protected manual workflow is available at **Actions → Android Signed Release APK → Run workflow**.
+A protected manual workflow is defined at **Actions → Android Signed Release APK → Run workflow**. GitHub requires a `workflow_dispatch` workflow to exist on the default branch; merge this feature branch through the normal review process before attempting to dispatch it.
 It first runs Dart formatting, Flutter analysis and widget tests, then generates the Android
 project and signs the release APK using GitHub Actions secrets. Configure these secrets:
 
