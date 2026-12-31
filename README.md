@@ -14,7 +14,8 @@ Marathi-first internal Android application for brick production, sales and worke
 
 - `mobile/` — Flutter application source
 - `backend/` — FastAPI service, database models, Alembic migrations and tests
-- `docs/` — product, architecture and compatibility documentation
+- `api/` — Vercel Python Function entry point
+- `docs/` — product, architecture, compatibility and deployment documentation
 
 ## Backend local development
 
@@ -52,4 +53,4 @@ flutter run
 
 Never commit credentials, Google service-account files, database URLs, signing keys, production workbook data or photographs. The root `.env.example` contains placeholders only. Production settings reject the development JWT secret and non-PostgreSQL database URLs.
 
-No production integration or deployment is configured yet. See `AGENTS.md` and `docs/PROJECT_DELIVERABLES.md` for delivery and approval gates.
+Vercel deployment scaffolding is present, but no Vercel project, production database, secrets, Google integrations or deployment has been configured. See `docs/deployment.md` for the safe preview setup and `AGENTS.md` / `docs/PROJECT_DELIVERABLES.md` for delivery and approval gates.
