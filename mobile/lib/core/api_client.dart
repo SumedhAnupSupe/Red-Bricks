@@ -52,10 +52,12 @@ class ApiClient {
   final http.Client _client;
   final SecureStore _storage;
   String? _accessToken;
+  String? _userId;
   Future<void> _queueLock = Future<void>.value();
 
   Future<void> restore() async {
     _accessToken = await _storage.read('access_token');
+    _userId = await _storage.read('user_id');
   }
 
   Future<void> saveTokens(Map<String, dynamic> data) async {
@@ -66,8 +68,10 @@ class ApiClient {
 
   Future<void> clearSession() async {
     _accessToken = null;
+    _userId = null;
     await _storage.delete('access_token');
     await _storage.delete('refresh_token');
+    await _storage.delete('user_id');
   }
 
   Future<Map<String, dynamic>> login(String username, String password) async {
