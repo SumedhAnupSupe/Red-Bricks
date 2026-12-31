@@ -291,6 +291,13 @@ class ApiClient {
 
   Future<int> pendingSubmissionCount() async => (await _readQueue()).length;
 
+  /// Counts only this signed-in employee's queued records.
+  Future<int> pendingSubmissionCountForCurrentUser() async {
+    if (_userId == null) return 0;
+    final queue = await _readQueue();
+    return queue.where((item) => item['user_id'] == _userId).length;
+  }
+
   /// Sends queued submissions in order after authentication is restored.
   /// Each payload retains its original idempotency key, making a retry safe
   /// when the server accepted a request but the client lost its response.
