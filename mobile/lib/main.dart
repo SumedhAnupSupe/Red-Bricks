@@ -937,8 +937,13 @@ class _PhotoAttachmentFieldState extends State<PhotoAttachmentField> {
         setState(() => error = 'फोटो वाचता आला नाही. दुसरा फोटो निवडा.');
         return;
       }
-      final resized = decoded.width > 1600
-          ? img.copyResize(decoded, width: 1600)
+      final longestSide = decoded.width > decoded.height ? decoded.width : decoded.height;
+      final resized = longestSide > 1600
+          ? img.copyResize(
+              decoded,
+              width: (decoded.width * 1600 / longestSide).round(),
+              height: (decoded.height * 1600 / longestSide).round(),
+            )
           : decoded;
       final compressed = Uint8List.fromList(img.encodeJpg(resized, quality: 82));
       if (compressed.length > 3000000) {
@@ -1161,7 +1166,13 @@ class _ProductionFormState extends SubmissionForm<ProductionForm> {
       field(quantity, 'विटांचे प्रमाण', keyboard: TextInputType.number),
       field(cages, 'पिंजरे संख्या', keyboard: TextInputType.number),
       field(kiln, 'भट्टी क्रमांक'),
-      PhotoAttachmentField(value: photoBytes, onChanged: (value) => setState(() => photoBytes = value)),
+      PhotoAttachmentField(
+        value: photoBytes,
+        onChanged: (value) => setState(() {
+          photoBytes = value;
+          submissionKey = const Uuid().v4();
+        }),
+      ),
       submitButton(),
     ]),
   );
@@ -1354,7 +1365,13 @@ class _SalesFormState extends SubmissionForm<SalesForm> {
                   field(kiln4, '४ इंच भट्टी क्रमांक'),
                 ],
               ],
-              PhotoAttachmentField(value: photoBytes, onChanged: (value) => setState(() => photoBytes = value)),
+              PhotoAttachmentField(
+        value: photoBytes,
+        onChanged: (value) => setState(() {
+          photoBytes = value;
+          submissionKey = const Uuid().v4();
+        }),
+      ),
               submitButton(),
             ],
           ]),
