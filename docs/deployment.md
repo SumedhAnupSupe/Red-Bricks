@@ -78,8 +78,7 @@ the dedicated destination folder with the service-account email; do not enable p
 link sharing. The photo upload API is idempotent and the resulting photo asset ID is
 attached to the employee submission.
 
-The Drive adapter is covered by a fake-storage API test. No live Drive folder or service
-account has been configured or used in this repository. Configure credentials only in a
+The Drive adapter persists the upload idempotency key in Drive appProperties, searches for an already accepted upload before creating a new file, and does not blindly retry non-idempotent create requests. Adapter tests cover recovery of an existing remote file and the no-blind-retry policy. No live Drive folder or service account has been configured or used in this repository. Configure credentials only in a
 secure environment, verify upload and folder permissions with a non-production folder,
 then set `REQUIRE_EMPLOYEE_PHOTOS=true` for production so the API rejects submissions
 without an attached photo.
