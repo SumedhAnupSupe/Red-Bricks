@@ -37,4 +37,4 @@ class SaleRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
     customer = relationship("Customer")
-    creator = relationship("User")
+    creator = relationship("User", foreign_keys=[created_by])
