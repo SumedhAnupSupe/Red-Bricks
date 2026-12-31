@@ -69,7 +69,7 @@
 
 ## Release workflow
 
-`.github/workflows/android-release.yml` now provides a manual signed-APK build. It requires `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` as GitHub Actions secrets, plus an HTTPS `API_BASE_URL` workflow input. No signing key is stored in the repository and no signed APK has been generated.
+`.github/workflows/android-release.yml` defines a manual signed-APK build. GitHub only dispatches `workflow_dispatch` workflows present on the default branch, so this workflow becomes runnable after the feature branch is approved and merged. It requires `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` as GitHub Actions secrets, plus an HTTPS `API_BASE_URL` workflow input. No signing key is stored in the repository and no signed APK has been generated.
 
 ## Owner inputs needed
 
