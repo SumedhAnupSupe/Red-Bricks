@@ -11,10 +11,10 @@
 | Milestone | Status | Evidence / remaining gate |
 |---|---|---|
 | M0 — Discovery and compatibility | In progress | Owner-confirmed current XLSX and supplied form exports audited. Live workbook permissions, test-copy verification, Apps Script triggers and owner decisions remain. |
-| M1 — Engineering foundation | In progress | FastAPI, initial Flutter source, backend tests, lint/test CI and environment templates committed. Flutter SDK/device validation and Android runner generation remain. |
+| M1 — Engineering foundation | In progress | FastAPI and Flutter employee app foundation committed; separate backend and Flutter CI workflows added. Flutter CI result, Android runner generation and device validation remain. |
 | M2 — Database, authentication and permissions | In progress | Identity models, migration, Argon2, JWT token-version invalidation, hashed refresh tokens, login/me/logout/refresh, employee administration, all eight permission combinations and password-reset tests are committed. Source issues discovered during recheck were corrected; atomic refresh rotation added. CI remains queued and PostgreSQL migration is not yet verified. |
 | M3 — Customer master and rates | In progress | Customer CRUD/status, sales-authorized active-customer listing, effective-dated 4-inch/6-inch rate history, durable sale records, per-size rate snapshots, idempotent submission handling, migration and API tests are committed. Financial totals/rounding and photo/Sheets sync remain. |
-| M4 — Employee forms | In progress | Production and worker-payment persistence, permission-guarded submission APIs, admin review lists, idempotency and API tests are committed. Added coverage for 6-inch sales without additional 4-inch bricks and admin-only sync-job access/retry rules. Photos, field-by-field Marathi UI, full validation against owner-confirmed units and Sheets sync remain. |
+| M4 — Employee forms | In progress | Backend production, sales and worker-payment persistence and regression tests are committed. Flutter now has Marathi login, permission-filtered employee dashboard and initial production, sales and worker-payment submission screens connected to the API. Photo capture/upload, field confirmation, device QA and Sheets sync remain. |
 | M5 — Google integrations | In progress (foundation only) | Durable PostgreSQL outbox jobs are created atomically with sales, production and worker-payment records; admin status listing and failed-job requeue endpoints exist. Google API execution, test workbook and Drive credentials/access remain blocked. |
 | M6 — Admin experience | Not started | Depends on records, customers and integration status. |
 | M7 — Quality and release | Not started | Requires agreed Android device matrix, deployment access and signing-key process. |
@@ -42,7 +42,7 @@
 - Added a durable spreadsheet outbox with unique submission identity, status/attempt/error/row metadata and a migration.
 - Enqueue sales, production and worker-payment sync jobs in the same database transaction as each submission.
 - Added paginated admin sync-job listing and a controlled retry-to-pending endpoint for failed jobs; no Google worker is connected yet.
-- Added GitHub Actions concurrency cancellation to prevent superseded branch runs from accumulating.\n- Configured Ruff to ignore FastAPI's intentional dependency-default pattern, then run auto-fix and a strict lint check.\n- Added sales regression tests for a 6-inch-only conditional branch, and sync-job admin authorization plus rejection of retrying pending jobs.
+- Added GitHub Actions concurrency cancellation to prevent superseded branch runs from accumulating.\n- Configured Ruff to ignore FastAPI's intentional dependency-default pattern, then run auto-fix and a strict lint check.\n- Added sales regression tests for a 6-inch-only conditional branch, and sync-job admin authorization plus rejection of retrying pending jobs.\n- Added Flutter API client with secure token storage, access-token refresh and Marathi error handling.\n- Implemented Marathi login, role/permission-aware employee dashboard, production form, conditional sales form and worker-payment form.\n- Added Flutter widget coverage for login and a dedicated Flutter CI workflow (format, analyze and widget tests).
 
 ## Verification
 
@@ -50,7 +50,7 @@
 - M2 and M3 tests: committed, **not yet verified locally or by completed CI**.
 - GitHub Actions: jobs were queued without an assigned runner at last inspection; no completed conclusion is available. Concurrency cancellation has now been added, but runner availability remains external.
 - Ruff: not available in the execution environment.
-- Flutter/Dart: not installed in the execution environment; Flutter source/test not executed.
+- Flutter/Dart: not installed in the execution environment; Flutter source/test not executed locally. A dedicated Flutter CI workflow has been added and is awaiting its first completed run.
 - PostgreSQL migrations: not run against a real PostgreSQL instance.
 - Google Sheets/Drive and Vercel: no live access configured; no live integration or deployment attempted.
 
@@ -67,4 +67,4 @@ Never send passwords, private keys, service-account JSON, database URLs or signi
 
 ## Next engineering task
 
-Verify the complete backend suite and migrations once a CI runner is available. Next implement photo metadata and secure upload orchestration, then the Google Sheets worker/adapter against an owner-approved test workbook. Confirm numeric units and payment semantics with the owner before treating the employee forms as release-ready. Continue using a test workbook for all Google integration work.
+Verify Flutter CI and inspect any analyzer/test failures; generate Android platform scaffolding and run a debug build once Flutter CI is green. Next implement photo metadata and secure upload orchestration, then the Google Sheets worker/adapter against an owner-approved test workbook. Confirm numeric units and payment semantics with the owner before treating the employee forms as release-ready. Continue using a test workbook for all Google integration work.
