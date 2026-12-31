@@ -37,9 +37,9 @@ flutter test
 - Access and refresh tokens are stored with flutter_secure_storage; refresh tokens are rotated by the backend.
 - The mobile client does not contain Google credentials, database credentials or signing secrets.
 - Form permissions are enforced by the backend; the home screen also hides modules the account cannot access.
-- The initial forms currently submit directly to the API and display a success/error result.
-- Photo capture/upload, local draft persistence, offline submission queue, admin mobile screens and Android release signing are not implemented yet.
-- Date fields currently use the device's current date; editable date pickers are still to be added.
+- The initial forms submit to the API and display a success/error result. Transport failures are now queued in encrypted secure storage with their original idempotency keys and retried in order after the next successful sign-in/session restore; this implementation is awaiting Flutter CI verification.
+- Local editable form drafts, photo capture/upload, admin mobile screens and Android release signing are not implemented yet.
+- All three form dates have editable date pickers.
 - The Android platform runner has not yet been generated in this repository. Generate it with flutter create --platforms android . from this directory before building an APK, then review application ID, SDK levels, permissions and signing configuration.
 
 Do not use a production API or real business records during development until the owner approves the deployment and test workflow.
