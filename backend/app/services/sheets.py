@@ -1,10 +1,11 @@
 from datetime import date, datetime
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
+from google.auth.exceptions import GoogleAuthError
 
 from app.models.customer import BrickSize, Customer
 from app.models.operations import ProductionBrickSize, ProductionRecord, WorkerPaymentRecord, WorkerPaymentType
@@ -125,10 +126,8 @@ class GoogleSheetsAdapter:
                 )
                 .execute(num_retries=0)
             )
-        except Exception as error:
+        except (HttpError, GoogleAuthError, OSError, TimeoutError) as error:
             # A timeout/5xx can happen after Google accepted the append. Never auto-retry it.
-            from googleapiclient.errors import HttpError
-
             if isinstance(error, HttpError) and 400 <= error.resp.status < 500 and error.resp.status not in (408, 429):
                 raise SheetsWriteError(f"Google Sheets rejected the row: {error}", definite=True) from error
             raise SheetsWriteError(f"Google Sheets append outcome is uncertain: {error}", definite=False) from error
