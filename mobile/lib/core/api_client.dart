@@ -58,11 +58,8 @@ class ApiClient {
 
   Future<void> saveTokens(Map<String, dynamic> data) async {
     _accessToken = data['access_token'] as String;
-    await _storage.write('access_token', _accessToken);
-    await _storage.write(
-      key: 'refresh_token',
-      data['refresh_token'] as String,
-    );
+    await _storage.write('access_token', _accessToken!);
+    await _storage.write('refresh_token', data['refresh_token'] as String);
   }
 
   Future<void> clearSession() async {
