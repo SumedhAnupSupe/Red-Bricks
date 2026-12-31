@@ -36,6 +36,8 @@ Configure these in Vercel Project Settings → Environment Variables. Never comm
 | `GOOGLE_DRIVE_FOLDER_ID` | Required for photo uploads | Dedicated Drive folder shared with the service-account email. |
 | `MAX_PHOTO_BYTES` | Optional | Defaults to 3,000,000 bytes; database constraint caps photos at 3 MB. |
 | `REQUIRE_EMPLOYEE_PHOTOS` | Optional | Set to `true` only after the Drive folder and upload flow are verified. |
+| `GOOGLE_SPREADSHEET_ID` | Required for Sheets sync | ID of an owner-approved test workbook first; never use the uploaded source XLSX as a write target. |
+| `SYNC_WORKER_SECRET` | Required for scheduled sync | High-entropy secret shared only with the GitHub Actions repository secret of the same name. |
 
 Use a managed PostgreSQL service with TLS and a connection pool sized for serverless
 concurrency. The current SQLAlchemy engine is deliberately configured with a small
@@ -82,14 +84,36 @@ secure environment, verify upload and folder permissions with a non-production f
 then set `REQUIRE_EMPLOYEE_PHOTOS=true` for production so the API rejects submissions
 without an attached photo.
 
-## Serverless limitations and integration worker
+## Google Sheets outbox worker
 
-Vercel functions are request-scoped. Do not rely on in-process background tasks to
-finish Google Sheets synchronization after a response. The PostgreSQL outbox is durable,
-but the Google Sheets/Drive adapters and a scheduled/externally invoked worker are not
-implemented yet. Do not claim submissions are synchronized until a worker confirms
-the remote write. A future worker should claim jobs atomically, be idempotent, enforce
-a bounded execution time, and expose reconciliation metrics.
+The repository now contains a Google Sheets adapter and a secret-protected endpoint that
+processes one pending outbox job per request. The scheduled workflow
+'.github/workflows/sync-outbox.yml' invokes it every five minutes after it is enabled
+on the default branch.
+
+Configure these GitHub repository secrets:
+
+- 'RED_BRICKS_API_URL': deployed HTTPS API base URL, without a trailing slash.
+- 'SYNC_WORKER_SECRET': same high-entropy value configured in Vercel.
+
+The service account must have edit access to the approved spreadsheet. The adapter writes
+only to the three existing response tabs and preserves their observed column order.
+It does not modify the summary sheet or unrelated tabs.
+
+**Correction safety:** if a submission already has a recorded spreadsheet row, the worker
+does not append or overwrite it. It marks the job 'manual_review' because the owner has
+not approved a row-update versus correction-row strategy. Ambiguous network outcomes and
+stale processing jobs are also marked 'manual_review' to avoid duplicate appends.
+Only definitive Google API rejections can be retried automatically from the admin UI.
+
+Vercel functions are request-scoped; the worker processes one job per HTTP request and
+does not rely on in-process background tasks. The scheduled workflow is a trigger, not
+proof of successful synchronization. The outbox must show 'synced' and a spreadsheet
+range before a submission is considered synchronized.
+
+No live spreadsheet ID or service-account credentials have been configured. Start with
+an owner-approved test workbook copy, never the uploaded source XLSX or production
+workbook.
 
 ## Preview verification checklist
 
