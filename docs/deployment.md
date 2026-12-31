@@ -1,0 +1,85 @@
+# Red Bricks — Backend deployment
+
+## Current deployment state
+
+The repository contains a Vercel Python Function entry point and dependency manifests.
+This is deployment scaffolding only: no Vercel project has been linked, no environment
+variables have been configured, no database has been provisioned, and no production
+deployment has been performed.
+
+## Vercel project settings
+
+- Framework preset: Other
+- Root directory: repository root
+- Build command: leave unset (Python Functions are detected from `api/`)
+- Output directory: leave unset
+- Install command: use the repository root `requirements.txt`
+- Runtime: Vercel-supported Python runtime selected by the platform
+
+The root `api/index.py` imports the FastAPI application from `backend/app/main.py`.
+The root rewrite forwards application paths to that function. Verify `/health`,
+`/docs` and `/api/v1/auth/login` on a preview deployment before production use.
+
+## Required environment variables
+
+Configure these in Vercel Project Settings → Environment Variables. Never commit real values.
+
+| Variable | Required | Notes |
+|---|---:|---|
+| `APP_ENV` | Yes | Set to `production`; enables production secret/database validation. |
+| `DATABASE_URL` | Yes | PostgreSQL URL. Use the provider's serverless-compatible pooled endpoint where available. |
+| `JWT_SECRET` | Yes | Unique random secret, at least 32 characters. Do not reuse the development default. |
+| `JWT_ISSUER` | Recommended | Keep `red-bricks-api` unless issuer migration is planned. |
+| `ACCESS_TOKEN_MINUTES` | Optional | Defaults to 20. |
+| `REFRESH_TOKEN_DAYS` | Optional | Defaults to 14. |
+
+Use a managed PostgreSQL service with TLS and a connection pool sized for serverless
+concurrency. The current SQLAlchemy engine is deliberately configured with a small
+per-instance pool; verify aggregate connection limits against the selected database.
+
+## Database migration procedure
+
+Migrations are a release operation, not an application-startup side effect.
+
+1. Back up the target database.
+2. Set the exact production `DATABASE_URL` in a secure local/CI environment.
+3. From `backend/`, run `alembic upgrade head`.
+4. Verify `alembic current` and run a read-only health check.
+5. Deploy the matching application commit.
+6. Keep the prior application commit and database backup available for rollback planning.
+
+Do not run migrations against a database containing business data until the owner has
+approved the environment and backup procedure.
+
+## Bootstrap the first administrator
+
+Run `python -m app.bootstrap_admin` from `backend/` in a controlled environment with
+the production database URL and these temporary environment variables:
+
+- `ADMIN_USERNAME`
+- `ADMIN_DISPLAY_NAME`
+- `ADMIN_PASSWORD` (at least 16 characters)
+
+The bootstrap command refuses to create another administrator if one already exists.
+Use a secure terminal/secret manager; never paste credentials into chat or commit them.
+
+## Serverless limitations and integration worker
+
+Vercel functions are request-scoped. Do not rely on in-process background tasks to
+finish Google Sheets synchronization after a response. The PostgreSQL outbox is durable,
+but the Google Sheets/Drive adapters and a scheduled/externally invoked worker are not
+implemented yet. Do not claim submissions are synchronized until a worker confirms
+the remote write. A future worker should claim jobs atomically, be idempotent, enforce
+a bounded execution time, and expose reconciliation metrics.
+
+## Preview verification checklist
+
+- [ ] Preview uses a dedicated non-production PostgreSQL database.
+- [ ] `APP_ENV=production` validation succeeds with a unique secret and PostgreSQL URL.
+- [ ] `GET /health` returns the service health response.
+- [ ] `GET /docs` renders the OpenAPI schema.
+- [ ] Database migrations succeed from a clean database.
+- [ ] First-admin bootstrap works once and refuses a second bootstrap.
+- [ ] Login, refresh, logout and permission guards work over HTTPS.
+- [ ] Serverless cold start and database connection usage are within provider limits.
+- [ ] No Google production workbook or Drive folder is connected.
