@@ -16,6 +16,7 @@ class ProductionCreate(BaseModel):
     quantity_bricks: int = Field(ge=0)
     cage_count: int = Field(ge=0)
     kiln_number: str = Field(min_length=1, max_length=100)
+    photo_id: UUID | None = None
 
     @field_validator("challan_number", "worker_name", "kiln_number")
     @classmethod
