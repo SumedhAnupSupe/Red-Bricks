@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
+import 'package:cross_file/cross_file.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import 'core/api_client.dart';
@@ -547,6 +549,54 @@ class _SubmissionReviewScreenState extends State<SubmissionReviewScreen> {
     }
   }
 
+  Future<void> _showPhoto(String photoId) async {
+    try {
+      final photo = await widget.api.downloadPhoto(photoId);
+      final bytes = photo['bytes'] as Uint8List;
+      final mimeType = photo['mime_type'] as String;
+      if (!mounted) return;
+      final extension = mimeType.contains('png')
+          ? 'png'
+          : mimeType.contains('webp')
+              ? 'webp'
+              : 'jpg';
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('नोंदीचा फोटो'),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520, maxHeight: 520),
+            child: Image.memory(bytes, fit: BoxFit.contain),
+          ),
+          actions: [
+            TextButton.icon(
+              onPressed: () async {
+                await Share.shareXFiles(
+                  [
+                    XFile.fromData(
+                      bytes,
+                      mimeType: mimeType,
+                      name: 'red-bricks-photo.$extension',
+                    ),
+                  ],
+                  text: 'Red Bricks नोंदीचा फोटो',
+                );
+              },
+              icon: const Icon(Icons.share_outlined),
+              label: const Text('WhatsApp / शेअर'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('बंद करा'),
+            ),
+          ],
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    }
+  }
+
   Future<void> _decide(String type, Map<String, dynamic> item, String status) async {
     final reason = TextEditingController();
     final accepted = await showDialog<bool>(
@@ -773,6 +823,12 @@ class _SubmissionReviewScreenState extends State<SubmissionReviewScreen> {
                   if ((value['review_note'] as String?)?.isNotEmpty == true)
                     Text('शेरा: ${value['review_note']}'),
                   Wrap(spacing: 8, children: [
+                    if (value['photo_id'] is String)
+                      OutlinedButton.icon(
+                        onPressed: () => _showPhoto(value['photo_id'] as String),
+                        icon: const Icon(Icons.photo_outlined),
+                        label: const Text('फोटो / शेअर'),
+                      ),
                     OutlinedButton.icon(
                       onPressed: () => _correct(type, value),
                       icon: const Icon(Icons.edit_outlined),
@@ -803,7 +859,7 @@ class _SubmissionReviewScreenState extends State<SubmissionReviewScreen> {
       : RefreshIndicator(
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.all(16), children: [
-            const Text('प्रत्येक मंजुरी किंवा नकार कारणासह नोंदवला जातो. मूळ कर्मचारी नोंदी बदलल्या जात नाहीत; प्रशासकीय तपासणीचा इतिहास स्वतंत्रपणे जतन होतो.'),
+            const Text('प्रत्येक मंजुरी, नकार आणि दुरुस्ती कारणासह नोंदवली जाते. दुरुस्तीपूर्वीची व नंतरची माहिती ऑडिट इतिहासात जतन होते; दुरुस्तीनंतर मंजुरी पुन्हा प्रलंबित होते.'),
             if (error != null) Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
