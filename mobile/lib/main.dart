@@ -859,7 +859,7 @@ class _SyncAdminScreenState extends State<SyncAdminScreen> {
   );
 }
 
-abstract class PhotoAttachmentField extends StatefulWidget {
+class PhotoAttachmentField extends StatefulWidget {
   const PhotoAttachmentField({
     super.key,
     required this.value,
@@ -962,7 +962,7 @@ class _PhotoAttachmentFieldState extends State<PhotoAttachmentField> {
       );
 }
 
-class SubmissionForm<T extends StatefulWidget> extends State<T> {
+abstract class SubmissionForm<T extends StatefulWidget> extends State<T> {
   bool busy = false;
   String? message;
   bool success = false;
