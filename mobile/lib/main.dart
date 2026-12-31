@@ -237,12 +237,19 @@ abstract class SubmissionForm<T extends StatefulWidget> extends State<T> {
   bool busy = false;
   String? message;
   bool success = false;
+  // Keep the key for the lifetime of an in-progress form. If the server accepts
+  // a request but the response is lost, retrying this form must be idempotent.
+  String submissionKey = const Uuid().v4();
 
   Future<void> send(Future<Map<String, dynamic>> Function() action) async {
     setState(() { busy = true; message = null; success = false; });
     try {
       await action();
-      setState(() { success = true; message = 'नोंद यशस्वीरीत्या जतन झाली.'; });
+      setState(() {
+        success = true;
+        message = 'नोंद यशस्वीरीत्या जतन झाली.';
+        submissionKey = const Uuid().v4();
+      });
     } on ApiException catch (e) {
       setState(() { message = e.message; });
     } catch (_) {
@@ -268,6 +275,28 @@ abstract class SubmissionForm<T extends StatefulWidget> extends State<T> {
           decoration: InputDecoration(labelText: label, suffixText: required ? '*' : null),
         ),
       );
+
+  Widget dateField(DateTime value, ValueChanged<DateTime> onChanged) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: OutlinedButton.icon(
+          onPressed: busy ? null : () async {
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: value,
+              firstDate: DateTime(2020),
+              lastDate: DateTime(2100),
+              helpText: 'तारीख निवडा',
+            );
+            if (picked != null) onChanged(picked);
+          },
+          icon: const Icon(Icons.calendar_today_outlined),
+          label: Text('तारीख: ${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}'),
+        ),
+      );
+
+  String dateValue(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
   Widget submitButton() => SizedBox(
         width: double.infinity,
@@ -295,6 +324,7 @@ class _ProductionFormState extends SubmissionForm<ProductionForm> {
   final cages = TextEditingController();
   final kiln = TextEditingController();
   String size = '4_inch';
+  DateTime productionDate = DateTime.now();
 
   @override
   void dispose() { challan.dispose(); worker.dispose(); quantity.dispose(); cages.dispose(); kiln.dispose(); super.dispose(); }
@@ -311,9 +341,9 @@ class _ProductionFormState extends SubmissionForm<ProductionForm> {
       return;
     }
     await send(() => widget.api.submit('/api/v1/production', {
-      'idempotency_key': const Uuid().v4(),
+      'idempotency_key': submissionKey,
       'challan_number': challan.text.trim(),
-      'production_date': DateTime.now().toIso8601String().substring(0, 10),
+      'production_date': dateValue(productionDate),
       'worker_name': worker.text.trim(),
       'brick_size': size,
       'quantity_bricks': q,
@@ -328,6 +358,7 @@ class _ProductionFormState extends SubmissionForm<ProductionForm> {
     body: ListView(padding: const EdgeInsets.all(20), children: [
       statusMessage(),
       field(challan, 'चलन क्रमांक'),
+      dateField(productionDate, (v) => setState(() => productionDate = v)),
       field(worker, 'आळेवाले / कामगाराचे नाव'),
       DropdownButtonFormField<String>(
         value: size,
@@ -356,6 +387,7 @@ class _PaymentFormState extends SubmissionForm<PaymentForm> {
   final amount = TextEditingController();
   final info = TextEditingController();
   String type = 'advance';
+  DateTime paymentDate = DateTime.now();
 
   @override
   void dispose() { worker.dispose(); amount.dispose(); info.dispose(); super.dispose(); }
@@ -368,8 +400,8 @@ class _PaymentFormState extends SubmissionForm<PaymentForm> {
       return;
     }
     await send(() => widget.api.submit('/api/v1/worker-payments', {
-      'idempotency_key': const Uuid().v4(),
-      'payment_date': DateTime.now().toIso8601String().substring(0, 10),
+      'idempotency_key': submissionKey,
+      'payment_date': dateValue(paymentDate),
       'worker_name': worker.text.trim(),
       'payment_type': type,
       'amount': value.toStringAsFixed(2),
@@ -382,6 +414,7 @@ class _PaymentFormState extends SubmissionForm<PaymentForm> {
     appBar: AppBar(title: const Text('आळेवाले पेमेंट')),
     body: ListView(padding: const EdgeInsets.all(20), children: [
       statusMessage(),
+      dateField(paymentDate, (v) => setState(() => paymentDate = v)),
       field(worker, 'आळेवाले / कामगाराचे नाव'),
       DropdownButtonFormField<String>(
         value: type,
@@ -416,6 +449,7 @@ class _SalesFormState extends SubmissionForm<SalesForm> {
   String size = '4_inch';
   bool additional4 = false;
   bool loadingCustomers = true;
+  DateTime saleDate = DateTime.now();
 
   @override
   void initState() { super.initState(); _loadCustomers(); }
@@ -461,9 +495,9 @@ class _SalesFormState extends SubmissionForm<SalesForm> {
       return;
     }
     await send(() => widget.api.submit('/api/v1/sales', {
-      'idempotency_key': const Uuid().v4(),
+      'idempotency_key': submissionKey,
       'challan_number': challan.text.trim(),
-      'sale_date': DateTime.now().toIso8601String().substring(0, 10),
+      'sale_date': dateValue(saleDate),
       'vehicle_number': vehicle.text.trim(),
       'customer_id': customerId,
       'brick_size': size,
@@ -486,6 +520,7 @@ class _SalesFormState extends SubmissionForm<SalesForm> {
               const Text('सक्रिय ग्राहक उपलब्ध नाहीत. प्रशासकाशी संपर्क साधा.')
             else ...[
               field(challan, 'चलन क्रमांक'),
+              dateField(saleDate, (v) => setState(() => saleDate = v)),
               field(vehicle, 'वाहन क्रमांक'),
               DropdownButtonFormField<String>(
                 value: customerId,
