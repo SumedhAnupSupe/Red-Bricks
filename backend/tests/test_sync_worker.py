@@ -10,7 +10,7 @@ from app.db.base import Base
 from app.models.identity import User
 from app.models.operations import ProductionBrickSize, ProductionRecord
 from app.models.outbox import SpreadsheetOutbox, SyncStatus
-from app.services.sheets import SheetsWriteError
+from app.services.sheets import GoogleSheetsAdapter, SheetsWriteError, _EXPECTED_HEADERS
 from app.workers.sync_outbox import process_one
 
 
@@ -117,3 +117,57 @@ def test_definite_google_rejection_can_be_retried() -> None:
     assert job.status == SyncStatus.FAILED
     assert job.last_error == "permission denied"
     db.close()
+
+
+class FakeRequest:
+    def __init__(self, result):
+        self.result = result
+
+    def execute(self, num_retries=0):
+        return self.result
+
+
+class FakeSheetsService:
+    def __init__(self, headers):
+        self.headers = headers
+        self.append_calls = []
+
+    def spreadsheets(self):
+        return self
+
+    def values(self):
+        return self
+
+    def get(self, **kwargs):
+        return FakeRequest({"values": [self.headers]})
+
+    def append(self, **kwargs):
+        self.append_calls.append(kwargs)
+        return FakeRequest({"updates": {"updatedRange": "'test'!A2:K2"}})
+
+
+def test_google_sheets_adapter_checks_exact_headers_before_append() -> None:
+    sheet_name, expected = next(iter(_EXPECTED_HEADERS.items()))
+    adapter = object.__new__(GoogleSheetsAdapter)
+    adapter._spreadsheet_id = "test-spreadsheet"
+    service = FakeSheetsService(expected)
+    adapter._service = service
+
+    result = adapter.append(sheet_name, ["value"])
+    assert result == "'test'!A2:K2"
+    assert len(service.append_calls) == 1
+
+
+def test_google_sheets_adapter_refuses_header_mismatch_without_writing() -> None:
+    sheet_name, expected = next(iter(_EXPECTED_HEADERS.items()))
+    adapter = object.__new__(GoogleSheetsAdapter)
+    adapter._spreadsheet_id = "test-spreadsheet"
+    service = FakeSheetsService([*expected[:-1], "unexpected header"])
+    adapter._service = service
+
+    try:
+        adapter.append(sheet_name, ["value"])
+        raise AssertionError("Expected header mismatch to be rejected")
+    except SheetsWriteError as error:
+        assert error.definite is True
+    assert service.append_calls == []
