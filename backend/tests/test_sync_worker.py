@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import create_engine
@@ -8,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.security import hash_password
 from app.db.base import Base
 from app.models.identity import User
-from app.models.operations import ProductionBrickSize, ProductionRecord
+from app.models.operations import ProductionBrickSize, ProductionRecord, WorkerPaymentRecord, WorkerPaymentType
 from app.models.outbox import SpreadsheetOutbox, SyncStatus
 from app.services.sheets import GoogleSheetsAdapter, SheetsWriteError, _EXPECTED_HEADERS
 from app.workers.sync_outbox import process_one
@@ -144,6 +145,37 @@ class FakeSheetsService:
     def append(self, **kwargs):
         self.append_calls.append(kwargs)
         return FakeRequest({"updates": {"updatedRange": "'test'!A2:K2"}})
+
+
+
+def test_worker_payment_amount_is_numeric_for_existing_summary_formulas() -> None:
+    db, _ = setup_sync_db()
+    user = db.query(User).filter(User.username == "sync-worker-test").one()
+    payment = WorkerPaymentRecord(
+        idempotency_key=uuid4(),
+        payment_date=date(2026, 12, 31),
+        worker_name="गणेश",
+        payment_type=WorkerPaymentType.ADVANCE,
+        amount=Decimal("1250.50"),
+        created_by=user.id,
+    )
+    db.add(payment)
+    db.flush()
+    job = SpreadsheetOutbox(
+        submission_type="worker_payment",
+        submission_id=payment.id,
+        idempotency_key=payment.idempotency_key,
+        status=SyncStatus.PENDING,
+    )
+    db.add(job)
+    db.commit()
+
+    adapter = object.__new__(GoogleSheetsAdapter)
+    sheet_name, row = adapter.row_for_submission(db, job)
+    assert sheet_name == "आळेवाले पेमेंट"
+    assert row[4] == 1250.5
+    assert isinstance(row[4], float)
+    db.close()
 
 
 def test_google_sheets_adapter_checks_exact_headers_before_append() -> None:
