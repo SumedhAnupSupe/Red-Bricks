@@ -9,7 +9,7 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     database_url: str = "sqlite+pysqlite:///:memory:"
-    jwt_secret: SecretStr = SecretStr("development-only-change-me")
+    jwt_secret: SecretStr = SecretStr("development-only-change-me-please-rotate")
     jwt_issuer: str = "red-bricks-api"
     access_token_minutes: int = 20
     refresh_token_days: int = 14
