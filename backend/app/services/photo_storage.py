@@ -68,7 +68,9 @@ class GoogleDriveStorage:
                 fields="id,name,mimeType,size,webViewLink,parents,appProperties",
                 supportsAllDrives=True,
             )
-            .execute(num_retries=2)
+            # Do not automatically retry a non-idempotent create. If the
+            # outcome is ambiguous, the next request first searches appProperties.
+            .execute(num_retries=0)
         )
 
     def download(self, file_id: str) -> bytes:
