@@ -38,6 +38,10 @@ class ProductionView(BaseModel):
     quantity_bricks: int
     cage_count: int
     kiln_number: str
+    review_status: str
+    review_note: str | None
+    reviewed_by: UUID | None
+    reviewed_at: datetime | None
     created_by: UUID
     created_at: datetime
 
