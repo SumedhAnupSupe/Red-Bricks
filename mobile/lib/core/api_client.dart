@@ -100,10 +100,13 @@ class ApiClient {
       switch (method) {
         case 'POST':
           response = await _client.post(uri, headers: headers, body: jsonEncode(body));
+          break;
         case 'PATCH':
           response = await _client.patch(uri, headers: headers, body: jsonEncode(body));
+          break;
         default:
           response = await _client.get(uri, headers: headers);
+          break;
       }
     } on Exception {
       throw const ApiException('सर्व्हरशी संपर्क होऊ शकला नाही. इंटरनेट तपासा.');
