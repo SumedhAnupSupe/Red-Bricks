@@ -88,15 +88,16 @@ class ApiClient {
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return [];
+      if (decoded is! List) {
+        throw const FormatException('Pending submission queue is not a list');
+      }
       return decoded
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
-    } catch (_) {
-      // Do not destroy a malformed queue automatically; surface it as an
-      // empty queue and leave the original encrypted value available.
-      return [];
+    } on FormatException {
+      // Fail closed: never overwrite an unreadable queue with an empty one.
+      throw const ApiException('स्थानिक प्रलंबित नोंदी वाचता आल्या नाहीत. कृपया प्रशासकाशी संपर्क साधा.');
     }
   }
 
@@ -161,6 +162,36 @@ class ApiClient {
       completer.complete();
     }
   }
+
+
+  Future<List<dynamic>> adminEmployees() async =>
+      await _send('GET', '/api/v1/admin/employees') as List<dynamic>;
+
+  Future<Map<String, dynamic>> createEmployee(Map<String, dynamic> payload) async =>
+      await _send('POST', '/api/v1/admin/employees', body: payload) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> updateEmployee(String id, Map<String, dynamic> payload) async =>
+      await _send('PATCH', '/api/v1/admin/employees/$id', body: payload) as Map<String, dynamic>;
+
+  Future<void> resetEmployeePassword(String id, String password) async {
+    await _send('POST', '/api/v1/admin/employees/$id/reset-password',
+        body: {'temporary_password': password});
+  }
+
+  Future<List<dynamic>> adminCustomers() async =>
+      await _send('GET', '/api/v1/admin/customers') as List<dynamic>;
+
+  Future<Map<String, dynamic>> createCustomer(String name) async =>
+      await _send('POST', '/api/v1/admin/customers', body: {'name': name}) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> updateCustomer(String id, Map<String, dynamic> payload) async =>
+      await _send('PATCH', '/api/v1/admin/customers/$id', body: payload) as Map<String, dynamic>;
+
+  Future<List<dynamic>> syncJobs() async =>
+      await _send('GET', '/api/v1/admin/sync-jobs?limit=100') as List<dynamic>;
+
+  Future<Map<String, dynamic>> retrySyncJob(String id) async =>
+      await _send('POST', '/api/v1/admin/sync-jobs/$id/retry') as Map<String, dynamic>;
 
   Future<void> logout() async {
     final refresh = await _storage.read(key: 'refresh_token');
