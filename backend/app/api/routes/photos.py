@@ -3,6 +3,8 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
+from google.auth.exceptions import GoogleAuthError
+from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -95,3 +97,30 @@ async def upload_photo(
     db.commit()
     db.refresh(asset)
     return asset
+
+
+
+@router.get("/{photo_id}/content")
+def download_photo(
+    photo_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: DriveStorage = Depends(get_drive_storage),
+) -> Response:
+    asset = db.query(PhotoAsset).filter(PhotoAsset.id == photo_id).one_or_none()
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Photo not found")
+    if not user.is_admin and asset.created_by != user.id:
+        raise HTTPException(status_code=403, detail="Photo access denied")
+    try:
+        content = storage.download(asset.drive_file_id)
+    except (HttpError, GoogleAuthError, OSError, TimeoutError):
+        raise HTTPException(status_code=502, detail="Photo could not be retrieved from Google Drive") from None
+    if not content:
+        raise HTTPException(status_code=502, detail="Google Drive returned an empty photo")
+    extension = _ALLOWED_MIME.get(asset.mime_type, "jpg")
+    return Response(
+        content=content,
+        media_type=asset.mime_type,
+        headers={"Content-Disposition": f'inline; filename="red-bricks-photo.{extension}"'},
+    )
