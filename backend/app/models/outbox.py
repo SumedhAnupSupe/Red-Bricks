@@ -13,6 +13,7 @@ class SyncStatus(StrEnum):
     PROCESSING = "processing"
     SYNCED = "synced"
     FAILED = "failed"
+    MANUAL_REVIEW = "manual_review"
 
 
 class SpreadsheetOutbox(Base):
