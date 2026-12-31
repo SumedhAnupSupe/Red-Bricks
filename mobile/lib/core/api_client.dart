@@ -18,14 +18,37 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+abstract interface class SecureStore {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+  Future<void> delete(String key);
+}
+
+class FlutterSecureStore implements SecureStore {
+  FlutterSecureStore([FlutterSecureStorage? storage])
+      : _storage = storage ?? const FlutterSecureStorage();
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read(String key) => _storage.read(key);
+
+  @override
+  Future<void> write(String key, String value) =>
+      _storage.write(key, value: value);
+
+  @override
+  Future<void> delete(String key) => _storage.delete(key);
+}
+
 class ApiClient {
-  ApiClient({http.Client? client, FlutterSecureStorage? storage})
+  ApiClient({http.Client? client, SecureStore? storage})
       : _client = client ?? http.Client(),
-        _storage = storage ?? const FlutterSecureStorage();
+        _storage = storage ?? FlutterSecureStore();
 
   static const _pendingQueueKey = 'pending_submissions_v1';
   final http.Client _client;
-  final FlutterSecureStorage _storage;
+  final SecureStore _storage;
   String? _accessToken;
   Future<void> _queueLock = Future<void>.value();
 
