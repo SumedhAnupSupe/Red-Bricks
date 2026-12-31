@@ -50,7 +50,7 @@
 
 ## Verification
 
-- Backend CI run 52920379069: **success** — Ruff lint passed, all Alembic migrations upgraded a clean PostgreSQL 16 service database, and pytest reported **38 passed** (including Vercel entrypoint, correction and fake Drive upload tests).
+- Backend CI run 52922138081: **success** — Ruff lint passed, all Alembic migrations upgraded a clean PostgreSQL 16 service database, and pytest reported **44 passed** (including Vercel entrypoint, correction, fake Drive upload, worker state and internal worker authentication tests).
 - Flutter CI run 52918522783: **success** — formatting, analysis, widget tests, Android scaffold generation and debug APK build passed; artifact `red-bricks-debug-apk` (77,296,469 bytes) was uploaded and expires 2027-01-14. A newer run for secure-store abstraction/offline queue tests is pending.
 - Earlier isolated health endpoint test: **1 passed** (before M2 dependencies/routes were added).
 - M2 and M3 tests: committed; backend CI run 52913863722 passed lint and the full pytest suite.
