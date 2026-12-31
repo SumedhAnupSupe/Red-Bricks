@@ -105,8 +105,6 @@ void main() {
       throwsA(isA<ApiException>()),
     );
   });
-}
-
 
   test('photo upload uses authenticated multipart and is not queued as JSON', () async {
     final store = MemorySecureStore({'access_token': 'test-access-token'});
@@ -149,3 +147,4 @@ void main() {
     );
     expect(await client.pendingSubmissionCount(), 0);
   });
+}
