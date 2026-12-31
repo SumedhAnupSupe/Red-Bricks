@@ -576,6 +576,135 @@ class _SubmissionReviewScreenState extends State<SubmissionReviewScreen> {
     reason.dispose();
   }
 
+  Future<void> _correct(String type, Map<String, dynamic> item) async {
+    final labels = switch (type) {
+      'production' => <String, String>{
+          'challan_number': 'चलन क्रमांक',
+          'worker_name': 'कामगाराचे नाव',
+          'quantity_bricks': 'विटांचे प्रमाण',
+          'cage_count': 'पिंजरे संख्या',
+          'kiln_number': 'भट्टी क्रमांक',
+        },
+      'sales' => <String, String>{
+          'challan_number': 'चलन क्रमांक',
+          'vehicle_number': 'वाहन क्रमांक',
+          'quantity_4_inch': '४ इंच विटांचे प्रमाण',
+          'kiln_4_inch': '४ इंच भट्टी क्रमांक',
+          'quantity_6_inch': '६ इंच विटांचे प्रमाण',
+          'kiln_6_inch': '६ इंच भट्टी क्रमांक',
+        },
+      _ => <String, String>{
+          'worker_name': 'कामगाराचे नाव',
+          'amount': 'रक्कम',
+          'payment_info': 'पेमेंट माहिती / शेरा',
+        },
+    };
+    final controllers = <String, TextEditingController>{
+      for (final key in labels.keys)
+        key: TextEditingController(text: item[key]?.toString() ?? ''),
+    };
+    final reason = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('नोंद दुरुस्ती'),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final entry in labels.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: TextField(
+                      controller: controllers[entry.key],
+                      keyboardType: {
+                        'quantity_bricks',
+                        'cage_count',
+                        'quantity_4_inch',
+                        'quantity_6_inch',
+                      }.contains(entry.key)
+                          ? TextInputType.number
+                          : entry.key == 'amount'
+                              ? const TextInputType.numberWithOptions(decimal: true)
+                              : TextInputType.text,
+                      decoration: InputDecoration(labelText: entry.value),
+                    ),
+                  ),
+                TextField(
+                  controller: reason,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'दुरुस्तीचे कारण (आवश्यक)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('रद्द करा'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('दुरुस्ती जतन करा'),
+          ),
+        ],
+      ),
+    );
+
+    if (accepted == true) {
+      final changes = <String, dynamic>{};
+      var valid = reason.text.trim().length >= 3;
+      const integerFields = {
+        'quantity_bricks',
+        'cage_count',
+        'quantity_4_inch',
+        'quantity_6_inch',
+      };
+      for (final entry in controllers.entries) {
+        final value = entry.value.text.trim();
+        if (integerFields.contains(entry.key)) {
+          final parsed = int.tryParse(value);
+          if (parsed == null || parsed < 0) {
+            valid = false;
+          } else {
+            changes[entry.key] = parsed;
+          }
+        } else if (entry.key == 'payment_info') {
+          changes[entry.key] = value.isEmpty ? null : value;
+        } else {
+          changes[entry.key] = value;
+        }
+      }
+      if (!valid) {
+        if (mounted) {
+          setState(() => error = 'कृपया योग्य मूल्ये आणि किमान ३ अक्षरांचे कारण भरा.');
+        }
+      } else {
+        try {
+          await widget.api.correctSubmission(
+            type,
+            item['id'] as String,
+            changes,
+            reason.text.trim(),
+          );
+          await _load();
+        } on ApiException catch (e) {
+          if (mounted) setState(() => error = e.message);
+        }
+      }
+    }
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
+    reason.dispose();
+  }
+
   Future<void> _history(String type, Map<String, dynamic> item) async {
     try {
       final entries = await widget.api.reviewHistory(type, item['id'] as String);
@@ -640,6 +769,11 @@ class _SubmissionReviewScreenState extends State<SubmissionReviewScreen> {
                   if ((value['review_note'] as String?)?.isNotEmpty == true)
                     Text('शेरा: ${value['review_note']}'),
                   Wrap(spacing: 8, children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _correct(type, value),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('दुरुस्ती'),
+                    ),
                     OutlinedButton.icon(
                       onPressed: () => _decide(type, value, 'approved'),
                       icon: const Icon(Icons.check),
