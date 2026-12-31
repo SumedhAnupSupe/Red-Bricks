@@ -156,6 +156,7 @@ def test_google_sheets_adapter_checks_exact_headers_before_append() -> None:
     result = adapter.append(sheet_name, ["value"])
     assert result == "'test'!A2:K2"
     assert len(service.append_calls) == 1
+    assert service.append_calls[0]["valueInputOption"] == "RAW"
 
 
 def test_google_sheets_adapter_refuses_header_mismatch_without_writing() -> None:
