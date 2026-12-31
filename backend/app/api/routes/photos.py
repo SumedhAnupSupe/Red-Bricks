@@ -1,6 +1,8 @@
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from google.auth.exceptions import GoogleAuthError
+from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -75,7 +77,7 @@ async def upload_photo(
     filename = f"redbricks_{submission_type}_{uuid4().hex}.{_ALLOWED_MIME[mime_type]}"
     try:
         remote = storage.upload(content=content, mime_type=mime_type, filename=filename)
-    except Exception:
+    except (HttpError, GoogleAuthError, OSError, TimeoutError):
         raise HTTPException(status_code=502, detail="Photo could not be stored in Google Drive") from None
     drive_file_id = remote.get("id")
     if not isinstance(drive_file_id, str) or not drive_file_id:
