@@ -21,6 +21,9 @@ class FakeDriveStorage:
         self.calls.append({"content": content, "mime_type": mime_type, "filename": filename})
         return {"id": f"drive-file-{len(self.calls)}"}
 
+    def download(self, file_id: str) -> bytes:
+        return b"\\xff\\xd8\\xffsynthetic-test-photo"
+
 
 def setup_photo_client() -> tuple[TestClient, str, str, FakeDriveStorage]:
     engine = create_engine(
@@ -129,3 +132,28 @@ def test_photo_upload_rejects_wrong_permission_and_mismatched_content() -> None:
     assert forbidden.status_code == 403
     assert invalid.status_code == 415
     assert storage.calls == []
+
+
+def test_photo_content_is_available_only_to_owner_or_admin() -> None:
+    client, production_token, sales_token, _ = setup_photo_client()
+    upload = client.post(
+        "/api/v1/photos",
+        headers={"Authorization": f"Bearer {production_token}"},
+        data={"submission_type": "production", "idempotency_key": str(uuid4())},
+        files={"file": ("test.jpg", b"\\xff\\xd8\\xffsynthetic-test-photo", "image/jpeg")},
+    )
+    assert upload.status_code == 201
+    photo_id = upload.json()["id"]
+
+    owner = client.get(
+        f"/api/v1/photos/{photo_id}/content",
+        headers={"Authorization": f"Bearer {production_token}"},
+    )
+    denied = client.get(
+        f"/api/v1/photos/{photo_id}/content",
+        headers={"Authorization": f"Bearer {sales_token}"},
+    )
+    assert owner.status_code == 200
+    assert owner.headers["content-type"] == "image/jpeg"
+    assert owner.content.startswith(b"\\xff\\xd8\\xff")
+    assert denied.status_code == 403
