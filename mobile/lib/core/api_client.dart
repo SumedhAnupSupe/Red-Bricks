@@ -117,6 +117,46 @@ class ApiClient {
     }
   }
 
+  /// Downloads an authorized photo for preview or native Android sharing.
+  Future<Map<String, dynamic>> downloadPhoto(String photoId) async {
+    if (_accessToken == null) {
+      throw const ApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+    }
+
+    Future<http.Response> performDownload() => _client
+        .get(
+          Uri.parse('$apiBaseUrl/api/v1/photos/$photoId/content'),
+          headers: {'Authorization': 'Bearer $_accessToken'},
+        )
+        .timeout(const Duration(seconds: 45));
+
+    http.Response response;
+    try {
+      response = await performDownload();
+      if (response.statusCode == 401) {
+        if (!await _refresh()) {
+          await clearSession();
+          throw const ApiException('सत्र संपले आहे. पुन्हा लॉगिन करा.', statusCode: 401);
+        }
+        response = await performDownload();
+      }
+    } on ApiException {
+      rethrow;
+    } on Exception {
+      throw const ApiException('फोटो मिळवता आला नाही. इंटरनेट तपासून पुन्हा प्रयत्न करा.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(
+        'फोटो मिळवता आला नाही.',
+        statusCode: response.statusCode,
+      );
+    }
+    return {
+      'bytes': response.bodyBytes,
+      'mime_type': response.headers['content-type'] ?? 'image/jpeg',
+    };
+  }
+
   /// Uploads a compressed employee photograph before its form submission.
   /// Uploads are idempotent but deliberately are not queued as JSON because
   /// binary photo bytes must not be placed in the secure-storage submission queue.
