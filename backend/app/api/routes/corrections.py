@@ -16,7 +16,7 @@ from app.models.outbox import SpreadsheetOutbox, SyncStatus
 from app.models.review import AdminAuditLog
 from app.models.sales import SaleRecord
 from app.schemas.operations import ProductionCreate, WorkerPaymentCreate
-from app.schemas.review import CorrectionRequest
+from app.schemas.corrections import CorrectionRequest
 from app.schemas.sales import SaleCreate
 from app.services.rates import applicable_rate
 
