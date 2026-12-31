@@ -91,10 +91,28 @@ class ApiClient {
       if (decoded is! List) {
         throw const FormatException('Pending submission queue is not a list');
       }
-      return decoded
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
+      if (decoded.any((item) => item is! Map)) {
+        throw const FormatException('Pending submission queue contains an invalid entry');
+      }
+      final queue = decoded
+          .map((item) => Map<String, dynamic>.from(item as Map))
           .toList();
+      for (final item in queue) {
+        final path = item['path'];
+        final payload = item['payload'];
+        final queuedAt = item['queued_at'];
+        if (path is! String ||
+            !path.startsWith('/api/v1/') ||
+            payload is! Map ||
+            queuedAt is! String) {
+          throw const FormatException('Pending submission queue entry is malformed');
+        }
+        if (payload['idempotency_key'] is! String ||
+            (payload['idempotency_key'] as String).isEmpty) {
+          throw const FormatException('Pending submission is missing its idempotency key');
+        }
+      }
+      return queue;
     } on FormatException {
       // Fail closed: never overwrite an unreadable queue with an empty one.
       throw const ApiException('स्थानिक प्रलंबित नोंदी वाचता आल्या नाहीत. कृपया प्रशासकाशी संपर्क साधा.');
