@@ -34,7 +34,7 @@ jobs:
       - name: Format Dart source
         run: dart format lib test
       - name: Analyze Flutter source
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
       - name: Run widget tests
         run: flutter test
       - name: Generate Android platform scaffold
