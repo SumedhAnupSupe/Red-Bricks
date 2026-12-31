@@ -196,7 +196,8 @@ class ApiClient {
         final path = item['path'];
         final payload = item['payload'];
         final queuedAt = item['queued_at'];
-        if (path is! String ||
+        if ((item['user_id'] != null && item['user_id'] is! String) ||
+            path is! String ||
             !path.startsWith('/api/v1/') ||
             payload is! Map ||
             queuedAt is! String) {
@@ -229,7 +230,11 @@ class ApiClient {
     await previous;
     try {
       final queue = await _readQueue();
+      if (_userId == null) {
+        throw const ApiException('ऑफलाइन नोंद जतन करण्यापूर्वी वापरकर्ता माहिती आवश्यक आहे.');
+      }
       queue.add({
+        'user_id': _userId,
         'path': path,
         'payload': payload,
         'queued_at': DateTime.now().toUtc().toIso8601String(),
@@ -246,7 +251,7 @@ class ApiClient {
   /// Each payload retains its original idempotency key, making a retry safe
   /// when the server accepted a request but the client lost its response.
   Future<int> syncPendingSubmissions() async {
-    if (_accessToken == null) return pendingSubmissionCount();
+    if (_accessToken == null || _userId == null) return pendingSubmissionCount();
     final previous = _queueLock;
     final completer = Completer<void>();
     _queueLock = completer.future;
@@ -256,6 +261,7 @@ class ApiClient {
       var completed = 0;
       while (completed < queue.length) {
         final item = queue[completed];
+        if (item['user_id'] != _userId) break;
         try {
           await _send(
             'POST',
