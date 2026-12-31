@@ -9,6 +9,7 @@ from app.api.routes.sales import router as sales_router
 from app.api.routes.sync import router as sync_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.corrections import router as corrections_router
+from app.api.routes.photos import router as photos_router
 
 
 class HealthResponse(BaseModel):
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
     application.include_router(sync_router, prefix="/api/v1")
     application.include_router(reviews_router, prefix="/api/v1")
     application.include_router(corrections_router, prefix="/api/v1")
+    application.include_router(photos_router, prefix="/api/v1")
 
     @application.get("/health", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:
