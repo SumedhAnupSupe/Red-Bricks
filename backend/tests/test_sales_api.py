@@ -256,3 +256,79 @@ def test_idempotency_key_cannot_be_reused_for_changed_payload() -> None:
     )
     assert first.status_code == 201
     assert changed.status_code == 409
+
+def test_six_inch_sale_without_additional_four_inch_bricks() -> None:
+    client, sales_token, admin_token, _ = setup_client()
+    customer_id = client.get(
+        "/api/v1/customers/active",
+        headers={"Authorization": f"Bearer {sales_token}"},
+    ).json()[0]["id"]
+    payload = {
+        "idempotency_key": str(uuid4()),
+        "challan_number": "RB-1009",
+        "sale_date": "2026-05-02",
+        "vehicle_number": "MH-15-CD-5678",
+        "brick_size": "6_inch",
+        "has_additional_4_inch": False,
+        "customer_id": customer_id,
+        "quantity_6_inch": 750,
+        "kiln_6_inch": "6-2",
+    }
+    created = client.post(
+        "/api/v1/sales",
+        json=payload,
+        headers={"Authorization": f"Bearer {sales_token}"},
+    )
+    assert created.status_code == 201
+    assert created.json()["quantity_4_inch"] == 0
+    assert created.json()["kiln_4_inch"] is None
+    assert created.json()["rate_4_inch_snapshot"] is None
+    assert created.json()["rate_6_inch_snapshot"] == "7100.00"
+
+    jobs = client.get(
+        "/api/v1/admin/sync-jobs",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert jobs.status_code == 200
+    assert len(jobs.json()) == 1
+
+
+def test_sync_jobs_are_admin_only_and_pending_jobs_cannot_be_retried() -> None:
+    client, sales_token, admin_token, _ = setup_client()
+    customer_id = client.get(
+        "/api/v1/customers/active",
+        headers={"Authorization": f"Bearer {sales_token}"},
+    ).json()[0]["id"]
+    sale = client.post(
+        "/api/v1/sales",
+        json={
+            "idempotency_key": str(uuid4()),
+            "challan_number": "RB-1010",
+            "sale_date": "2026-05-03",
+            "vehicle_number": "MH-15-EF-9012",
+            "brick_size": "4_inch",
+            "customer_id": customer_id,
+            "quantity_4_inch": 50,
+            "kiln_4_inch": "4-1",
+        },
+        headers={"Authorization": f"Bearer {sales_token}"},
+    )
+    assert sale.status_code == 201
+
+    forbidden = client.get(
+        "/api/v1/admin/sync-jobs",
+        headers={"Authorization": f"Bearer {sales_token}"},
+    )
+    assert forbidden.status_code == 403
+
+    jobs = client.get(
+        "/api/v1/admin/sync-jobs",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert jobs.status_code == 200
+    job_id = jobs.json()[0]["id"]
+    retry = client.post(
+        f"/api/v1/admin/sync-jobs/{job_id}/retry",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert retry.status_code == 409
