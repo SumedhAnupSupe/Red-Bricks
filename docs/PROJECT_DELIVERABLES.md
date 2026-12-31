@@ -487,12 +487,12 @@ Defer unless separately approved:
 - Payment gateway or online collections.
 - Customer-facing login/app.
 - iOS release.
-- Full offline-first drafts and photo uploads; submitted JSON records are queued durably, while photo upload requires connectivity.
+- Full offline-first drafts and offline photo-upload queueing; submitted JSON records are queued durably, while photo upload currently requires connectivity.
 - WhatsApp Business API automation or automatic messaging.
 - Migration of historical Google Forms data into PostgreSQL.
 - Replacing the existing Google Sheets reporting process.
 
-The first release establishes reliable data capture and administration. Sales overview/reporting can follow using customer, rate and sales data.
+The first release establishes reliable data capture and administration. Camera/gallery capture, Drive photo upload, photo preview and native sharing are implemented; offline photo queueing remains deferred. Sales overview/reporting can follow using customer, rate and sales data.
 
 ---
 
@@ -549,9 +549,9 @@ The first release establishes reliable data capture and administration. Sales ov
 1. Obtain an owner-approved copy of the current workbook and a dedicated Drive test folder.
 2. Configure Google service-account credentials, spreadsheet ID, Drive folder ID and worker secret securely in Vercel; configure matching GitHub repository secrets for the scheduled worker.
 3. Validate uploads and all three Sheets tab mappings against those test resources; do not use the uploaded source XLSX as a write destination.
-4. Confirm the correction reconciliation policy and test manual-review resolution.
-5. Complete admin photo preview/native share-sheet support and real-device QA.
-6. Configure the Vercel project and managed PostgreSQL, apply migrations, and verify backups/restore.
-7. Create a signed release APK only after production configuration and acceptance checks are approved.
+4. Obtain owner approval for how corrections to already-synced rows should be represented; the admin manual-review resolution flow is implemented and CI-tested.
+5. Perform real-device QA for camera/gallery capture, photo preview and Android native sharing.
+6. Configure the Vercel preview project and managed PostgreSQL, apply migrations, and rehearse backups/restore against non-production data.
+7. Configure a secure Android signing-key workflow and create a signed release APK only after production configuration and acceptance checks are approved.
 
 **Planning status:** This document defines intended scope and acceptance criteria. The implementation snapshot above is backed by the engineering status and CI records, but no production deployment or live Google integration is claimed.
