@@ -156,7 +156,7 @@ class GoogleSheetsAdapter:
                 .append(
                     spreadsheetId=self._spreadsheet_id,
                     range=f"'{sheet_name}'!A:Z",
-                    valueInputOption="USER_ENTERED",
+                    valueInputOption="RAW",
                     insertDataOption="INSERT_ROWS",
                     body={"values": [row]},
                 )
