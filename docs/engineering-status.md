@@ -11,10 +11,10 @@
 | Milestone | Status | Evidence / remaining gate |
 |---|---|---|
 | M0 — Discovery and compatibility | In progress | Owner-confirmed current XLSX and supplied form exports audited. Live workbook permissions, test-copy verification, Apps Script triggers and owner decisions remain. |
-| M1 — Engineering foundation | In progress | FastAPI and Flutter employee app foundation committed; separate backend and Flutter CI workflows added. Flutter CI result, Android runner generation and device validation remain. |
+| M1 — Engineering foundation | In progress | FastAPI and Flutter employee app foundation committed. Flutter analysis, widget tests and ephemeral Android scaffold generation passed in run 52914702396; debug APK build was still running at last check. Device validation remains. |
 | M2 — Database, authentication and permissions | In progress | Identity models, migration, Argon2, JWT token-version invalidation, hashed refresh tokens, login/me/logout/refresh, employee administration, all eight permission combinations and password-reset tests are committed. Source issues discovered during recheck were corrected; atomic refresh rotation added. CI remains queued and PostgreSQL migration is not yet verified. |
 | M3 — Customer master and rates | In progress | Customer CRUD/status, sales-authorized active-customer listing, effective-dated 4-inch/6-inch rate history, durable sale records, per-size rate snapshots, idempotent submission handling, migration and API tests are committed. Financial totals/rounding and photo/Sheets sync remain. |
-| M4 — Employee forms | In progress | Backend production, sales and worker-payment persistence and regression tests are committed. Flutter now has Marathi login, permission-filtered employee dashboard and initial production, sales and worker-payment submission screens connected to the API. Photo capture/upload, field confirmation, device QA and Sheets sync remain. |
+| M4 — Employee forms | In progress | Backend production, sales and worker-payment persistence and regression tests are committed. Flutter has Marathi login, permission-filtered dashboard, all three forms, editable dates and a persistent encrypted offline submission queue that retains idempotency keys and retries after session restoration/sign-in. The queue changes are awaiting CI verification. Photo capture/upload, local editable drafts, field confirmation, device QA and Sheets sync remain. |
 | M5 — Google integrations | In progress (foundation only) | Durable PostgreSQL outbox jobs are created atomically with sales, production and worker-payment records; admin status listing and failed-job requeue endpoints exist. Google API execution, test workbook and Drive credentials/access remain blocked. |
 | M6 — Admin experience | Not started | Depends on records, customers and integration status. |
 | M7 — Quality and release | Not started | Requires agreed Android device matrix, deployment access and signing-key process. |
@@ -42,15 +42,15 @@
 - Added a durable spreadsheet outbox with unique submission identity, status/attempt/error/row metadata and a migration.
 - Enqueue sales, production and worker-payment sync jobs in the same database transaction as each submission.
 - Added paginated admin sync-job listing and a controlled retry-to-pending endpoint for failed jobs; no Google worker is connected yet.
-- Added GitHub Actions concurrency cancellation to prevent superseded branch runs from accumulating.\n- Configured Ruff to ignore FastAPI's intentional dependency-default pattern, then run auto-fix and a strict lint check.\n- Added sales regression tests for a 6-inch-only conditional branch, and sync-job admin authorization plus rejection of retrying pending jobs.\n- Added Flutter API client with secure token storage, access-token refresh and Marathi error handling.\n- Implemented Marathi login, role/permission-aware employee dashboard, production form, conditional sales form and worker-payment form.\n- Added Flutter widget coverage for login and a dedicated Flutter CI workflow (format, analyze and widget tests).
+- Added GitHub Actions concurrency cancellation to prevent superseded branch runs from accumulating.\n- Configured Ruff to ignore FastAPI's intentional dependency-default pattern, then run auto-fix and a strict lint check.\n- Added sales regression tests for a 6-inch-only conditional branch, and sync-job admin authorization plus rejection of retrying pending jobs.\n- Added Flutter API client with secure token storage, access-token refresh and Marathi error handling.\n- Implemented Marathi login, role/permission-aware employee dashboard, production form, conditional sales form and worker-payment form.\n- Added Flutter widget coverage for login and a dedicated Flutter CI workflow (format, analyze, widget tests and ephemeral Android debug APK build/artifact upload).\n- Added an encrypted local submission queue in Flutter secure storage; transport-failed submissions retain their original idempotency key and are retried in order after authentication is restored.
 
 ## Verification
 
 - Earlier isolated health endpoint test: **1 passed** (before M2 dependencies/routes were added).
 - M2 and M3 tests: committed, **not yet verified locally or by completed CI**.
-- GitHub Actions: jobs were queued without an assigned runner at last inspection; no completed conclusion is available. Concurrency cancellation has now been added, but runner availability remains external.
+- Backend CI run 52913863722 passed (lint and full pytest suite). Flutter CI run 52914702396 passed formatting, analysis, widget tests and Android scaffold generation; debug APK build was still running at last inspection. The newer offline-queue changes have a separate queued Flutter CI run and are not yet verified.
 - Ruff: not available in the execution environment.
-- Flutter/Dart: not installed in the execution environment; Flutter source/test not executed locally. A dedicated Flutter CI workflow has been added and is awaiting its first completed run.
+- Flutter/Dart: not installed in the execution environment; source/tests are verified through GitHub Actions. The first rerun passed format, analysis, widget tests and Android scaffold generation; debug APK artifact is not yet confirmed. Offline queue changes await their own CI run.
 - PostgreSQL migrations: not run against a real PostgreSQL instance.
 - Google Sheets/Drive and Vercel: no live access configured; no live integration or deployment attempted.
 
@@ -67,4 +67,4 @@ Never send passwords, private keys, service-account JSON, database URLs or signi
 
 ## Next engineering task
 
-Verify Flutter CI and inspect any analyzer/test failures; generate Android platform scaffolding and run a debug build once Flutter CI is green. Next implement photo metadata and secure upload orchestration, then the Google Sheets worker/adapter against an owner-approved test workbook. Confirm numeric units and payment semantics with the owner before treating the employee forms as release-ready. Continue using a test workbook for all Google integration work.
+Verify the debug APK artifact and the new offline-queue CI run. Then implement photo metadata and secure upload orchestration using the approved Drive identity/folder model, followed by the Google Sheets worker/adapter against an owner-approved test workbook. Confirm numeric units and payment semantics with the owner before treating employee forms as release-ready. Continue using a test workbook for all Google integration work.
