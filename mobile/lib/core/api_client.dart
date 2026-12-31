@@ -391,6 +391,24 @@ class ApiClient {
   Future<Map<String, dynamic>> retrySyncJob(String id) async =>
       await _send('POST', '/api/v1/admin/sync-jobs/$id/retry') as Map<String, dynamic>;
 
+  Future<Map<String, dynamic>> resolveSyncJob(
+    String id, {
+    required String action,
+    required String reason,
+    String? spreadsheetRow,
+    bool verifiedNoRemoteRow = false,
+  }) async =>
+      await _send(
+        'POST',
+        '/api/v1/admin/sync-jobs/$id/resolve',
+        body: {
+          'action': action,
+          'reason': reason,
+          'spreadsheet_row': spreadsheetRow,
+          'verified_no_remote_row': verifiedNoRemoteRow,
+        },
+      ) as Map<String, dynamic>;
+
   Future<void> logout() async {
     final refresh = await _storage.read('refresh_token');
     try {
