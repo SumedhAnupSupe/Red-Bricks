@@ -17,8 +17,15 @@ class FakeDriveStorage:
     def __init__(self) -> None:
         self.calls: list[dict] = []
 
-    def upload(self, *, content: bytes, mime_type: str, filename: str) -> dict:
-        self.calls.append({"content": content, "mime_type": mime_type, "filename": filename})
+    def upload(
+        self, *, content: bytes, mime_type: str, filename: str, idempotency_key: str
+    ) -> dict:
+        self.calls.append({
+            "content": content,
+            "mime_type": mime_type,
+            "filename": filename,
+            "idempotency_key": idempotency_key,
+        })
         return {"id": f"drive-file-{len(self.calls)}"}
 
     def download(self, file_id: str) -> bytes:
@@ -94,6 +101,7 @@ def test_photo_upload_is_idempotent_and_can_be_attached_to_production() -> None:
     assert retry.status_code == 200
     assert retry.json()["id"] == first.json()["id"]
     assert len(storage.calls) == 1
+    assert storage.calls[0]["idempotency_key"] == key
 
     submitted = client.post(
         "/api/v1/production",
