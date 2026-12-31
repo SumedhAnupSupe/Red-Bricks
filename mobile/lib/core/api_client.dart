@@ -53,12 +53,12 @@ class ApiClient {
   Future<void> _queueLock = Future<void>.value();
 
   Future<void> restore() async {
-    _accessToken = await _storage.read(key: 'access_token');
+    _accessToken = await _storage.read('access_token');
   }
 
   Future<void> saveTokens(Map<String, dynamic> data) async {
     _accessToken = data['access_token'] as String;
-    await _storage.write(key: 'access_token', value: _accessToken);
+    await _storage.write('access_token', value: _accessToken);
     await _storage.write(
       key: 'refresh_token',
       value: data['refresh_token'] as String,
@@ -67,8 +67,8 @@ class ApiClient {
 
   Future<void> clearSession() async {
     _accessToken = null;
-    await _storage.delete(key: 'access_token');
-    await _storage.delete(key: 'refresh_token');
+    await _storage.delete('access_token');
+    await _storage.delete('refresh_token');
   }
 
   Future<Map<String, dynamic>> login(String username, String password) async {
@@ -107,7 +107,7 @@ class ApiClient {
   }
 
   Future<List<Map<String, dynamic>>> _readQueue() async {
-    final raw = await _storage.read(key: _pendingQueueKey);
+    final raw = await _storage.read(_pendingQueueKey);
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
@@ -144,9 +144,9 @@ class ApiClient {
 
   Future<void> _writeQueue(List<Map<String, dynamic>> queue) async {
     if (queue.isEmpty) {
-      await _storage.delete(key: _pendingQueueKey);
+      await _storage.delete(_pendingQueueKey);
     } else {
-      await _storage.write(key: _pendingQueueKey, value: jsonEncode(queue));
+      await _storage.write(_pendingQueueKey, value: jsonEncode(queue));
     }
   }
 
@@ -258,7 +258,7 @@ class ApiClient {
       await _send('POST', '/api/v1/admin/sync-jobs/$id/retry') as Map<String, dynamic>;
 
   Future<void> logout() async {
-    final refresh = await _storage.read(key: 'refresh_token');
+    final refresh = await _storage.read('refresh_token');
     try {
       if (refresh != null) {
         await _send(
@@ -325,7 +325,7 @@ class ApiClient {
   }
 
   Future<bool> _refresh() async {
-    final refresh = await _storage.read(key: 'refresh_token');
+    final refresh = await _storage.read('refresh_token');
     if (refresh == null) return false;
     try {
       final response = await _client.post(
