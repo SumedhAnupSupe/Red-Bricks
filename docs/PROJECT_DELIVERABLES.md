@@ -222,7 +222,7 @@ The business must approve the rounding rule before totals are used in reporting 
 
 ### G. Photograph and Google Drive integration
 
-**Implemented foundation:** Camera/gallery selection, on-device JPEG compression, 3 MB validation, authenticated multipart upload, idempotent Drive upload API and PostgreSQL photo metadata are implemented. The Google Drive adapter is tested with a fake provider; live Drive access is not configured.
+**Implemented foundation:** Camera/gallery selection, on-device JPEG compression, 3 MB validation, authenticated multipart upload, idempotent Drive upload API, PostgreSQL photo metadata, authorized photo retrieval, admin preview and native Android share sheet are implemented. The Google Drive adapter is tested with a fake provider; live Drive access is not configured.
 
 **Remaining deliverables**
 - Google Drive integration and designated application folder.
@@ -231,14 +231,12 @@ The business must approve the rounding rule before totals are used in reporting 
 - Current server-side resumable upload is limited to compressed images under 3 MB; a direct-upload flow is optional future hardening.
 - Drive file ID and metadata stored in PostgreSQL.
 - Photo reference written to the mapped spreadsheet column.
-- Admin photo preview/open action.
-- Native Android share action, allowing WhatsApp to be selected.
+- Live Drive folder permission validation on approved test resources.
 
 **Acceptance criteria**
 - Authorized employees can attach photographs.
 - A photo is not considered attached until upload is confirmed.
-- Admin can open the correct photo from its record.
-- Admin can invoke Android sharing and select WhatsApp.
+- Admin can preview the authorized photo and invoke Android sharing; WhatsApp appears when installed and available.
 - The entire Drive folder is not made public.
 - Failed/abandoned uploads can be identified and safely cleaned up.
 
