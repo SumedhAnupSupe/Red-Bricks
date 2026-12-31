@@ -76,7 +76,12 @@ async def upload_photo(
 
     filename = f"redbricks_{submission_type}_{uuid4().hex}.{_ALLOWED_MIME[mime_type]}"
     try:
-        remote = storage.upload(content=content, mime_type=mime_type, filename=filename)
+        remote = storage.upload(
+            content=content,
+            mime_type=mime_type,
+            filename=filename,
+            idempotency_key=str(idempotency_key),
+        )
     except (HttpError, GoogleAuthError, OSError, TimeoutError):
         raise HTTPException(status_code=502, detail="Photo could not be stored in Google Drive") from None
     drive_file_id = remote.get("id")
