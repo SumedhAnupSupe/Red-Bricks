@@ -1,0 +1,96 @@
+import json
+
+from app.services import photo_storage
+
+
+class FakeRequest:
+    def __init__(self, result: dict):
+        self.result = result
+
+    def execute(self, num_retries: int = 0) -> dict:
+        return self.result
+
+
+class FakeDriveFiles:
+    def __init__(self, matches: list[dict]):
+        self.matches = matches
+        self.list_arguments: dict | None = None
+        self.create_arguments: dict | None = None
+
+    def list(self, **kwargs):
+        self.list_arguments = kwargs
+        return FakeRequest({"files": self.matches})
+
+    def create(self, **kwargs):
+        self.create_arguments = kwargs
+        return FakeRequest({
+            "id": "created-drive-file",
+            "name": kwargs["body"]["name"],
+            "appProperties": kwargs["body"]["appProperties"],
+        })
+
+
+class FakeDriveService:
+    def __init__(self, matches: list[dict]):
+        self.files_api = FakeDriveFiles(matches)
+
+    def files(self):
+        return self.files_api
+
+
+def make_storage(monkeypatch, matches: list[dict]):
+    service = FakeDriveService(matches)
+    monkeypatch.setattr(
+        photo_storage.service_account.Credentials,
+        "from_service_account_info",
+        lambda info, scopes: object(),
+    )
+    monkeypatch.setattr(
+        photo_storage,
+        "build",
+        lambda *args, **kwargs: service,
+    )
+    storage = photo_storage.GoogleDriveStorage(
+        json.dumps({"type": "service_account"}),
+        "red-bricks-test-folder",
+    )
+    return storage, service.files_api
+
+
+def test_drive_upload_recovers_existing_file_by_idempotency_key(monkeypatch):
+    existing = {
+        "id": "previously-uploaded-file",
+        "name": "redbricks_production_photo.jpg",
+        "mimeType": "image/jpeg",
+    }
+    storage, files = make_storage(monkeypatch, [existing])
+
+    result = storage.upload(
+        content=b"photo-bytes",
+        mime_type="image/jpeg",
+        filename="new-random-name.jpg",
+        idempotency_key="123e4567-e89b-12d3-a456-426614174000",
+    )
+
+    assert result == existing
+    assert files.create_arguments is None
+    assert "123e4567-e89b-12d3-a456-426614174000" in files.list_arguments["q"]
+    assert files.list_arguments["includeItemsFromAllDrives"] is True
+
+
+def test_drive_upload_stores_idempotency_key_on_new_file(monkeypatch):
+    storage, files = make_storage(monkeypatch, [])
+    key = "123e4567-e89b-12d3-a456-426614174000"
+
+    result = storage.upload(
+        content=b"photo-bytes",
+        mime_type="image/jpeg",
+        filename="redbricks_production_photo.jpg",
+        idempotency_key=key,
+    )
+
+    assert result["id"] == "created-drive-file"
+    assert files.create_arguments["body"]["appProperties"] == {
+        "redBricksIdempotencyKey": key
+    }
+    assert files.create_arguments["supportsAllDrives"] is True
