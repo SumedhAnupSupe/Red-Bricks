@@ -126,3 +126,23 @@ workbook.
 - [ ] Login, refresh, logout and permission guards work over HTTPS.
 - [ ] Serverless cold start and database connection usage are within provider limits.
 - [ ] No Google production workbook or Drive folder is connected.
+
+
+## Signed release APK workflow
+
+A protected manual workflow is available at **Actions → Android Signed Release APK → Run workflow**.
+It first runs Dart formatting, Flutter analysis and widget tests, then generates the Android
+project and signs the release APK using GitHub Actions secrets. Configure these secrets:
+
+- `ANDROID_KEYSTORE_BASE64`: base64-encoded upload keystore.
+- `ANDROID_KEYSTORE_PASSWORD`: keystore password.
+- `ANDROID_KEY_ALIAS`: upload-key alias.
+- `ANDROID_KEY_PASSWORD`: upload-key password.
+
+Supply the deployed HTTPS API base URL as the `api_base_url` workflow input. The workflow
+fails closed if the URL is not HTTPS, a signing secret is missing, or the generated Gradle
+template does not match the expected signing configuration. It uploads the signed APK and
+a SHA-256 checksum as a 30-day Actions artifact. The signing keystore is not committed.
+
+Do not use a debug keystore for distribution. Keep a separately backed-up copy of the
+upload keystore and its credentials under owner-controlled secure storage.
