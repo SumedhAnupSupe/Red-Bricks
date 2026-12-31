@@ -8,7 +8,9 @@ from googleapiclient.http import MediaIoBaseUpload
 
 
 class DriveStorage(Protocol):
-    def upload(self, *, content: bytes, mime_type: str, filename: str) -> dict:
+    def upload(
+        self, *, content: bytes, mime_type: str, filename: str, idempotency_key: str
+    ) -> dict:
         ...
 
     def download(self, file_id: str) -> bytes:
@@ -25,14 +27,45 @@ class GoogleDriveStorage:
         self._service = build("drive", "v3", credentials=credentials, cache_discovery=False)
         self._folder_id = folder_id
 
-    def upload(self, *, content: bytes, mime_type: str, filename: str) -> dict:
+    def upload(
+        self, *, content: bytes, mime_type: str, filename: str, idempotency_key: str
+    ) -> dict:
+        # Drive does not expose a native idempotency header. Persist the key in
+        # appProperties and look it up before creating a file. If Drive accepted
+        # an earlier upload but the API response/DB commit was lost, a retry
+        # recovers the existing file instead of creating another one.
+        query_key = idempotency_key.replace("\\", "\\\\").replace("'", "\\'")
+        files = self._service.files()
+        existing = (
+            files.list(
+                q=(
+                    f"'{self._folder_id}' in parents and "
+                    "appProperties has { "
+                    "key='redBricksIdempotencyKey' and "
+                    f"value='{query_key}' }} and trashed = false"
+                ),
+                spaces="drive",
+                pageSize=1,
+                fields="files(id,name,mimeType,size,webViewLink,parents)",
+                supportsAllDrives=True,
+                includeItemsFromAllDrives=True,
+            )
+            .execute(num_retries=1)
+            .get("files", [])
+        )
+        if existing:
+            return existing[0]
+
         media = MediaIoBaseUpload(io.BytesIO(content), mimetype=mime_type, resumable=True)
         return (
-            self._service.files()
-            .create(
-                body={"name": filename, "parents": [self._folder_id]},
+            files.create(
+                body={
+                    "name": filename,
+                    "parents": [self._folder_id],
+                    "appProperties": {"redBricksIdempotencyKey": idempotency_key},
+                },
                 media_body=media,
-                fields="id,name,mimeType,size,webViewLink,parents",
+                fields="id,name,mimeType,size,webViewLink,parents,appProperties",
                 supportsAllDrives=True,
             )
             .execute(num_retries=2)
