@@ -7,6 +7,8 @@ from app.db.session import get_db
 from app.models.customer import BrickSize, Customer
 from app.models.identity import FormPermission, User
 from app.models.sales import SaleRecord
+from app.models.photos import PhotoAsset
+from app.core.config import get_settings
 from app.schemas.sales import SaleCreate, SaleView
 from app.services.outbox import enqueue_sync_job
 from app.services.rates import applicable_rate
@@ -27,6 +29,7 @@ def matches_request(sale: SaleRecord, payload: SaleCreate, user: User) -> bool:
         and sale.kiln_4_inch == payload.kiln_4_inch
         and sale.quantity_6_inch == payload.quantity_6_inch
         and sale.kiln_6_inch == payload.kiln_6_inch
+        and sale.photo_id == payload.photo_id
     )
 
 
@@ -63,6 +66,14 @@ def create_sale(
         if rate_6 is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No effective 6-inch rate exists for the sale date")
 
+    photo = None
+    if payload.photo_id is not None:
+        photo = db.query(PhotoAsset).filter(PhotoAsset.id == payload.photo_id).one_or_none()
+        if photo is None or photo.created_by != user.id or photo.submission_type != "sales" or photo.idempotency_key != payload.idempotency_key:
+            raise HTTPException(status_code=422, detail="Photo does not belong to this sales submission")
+    elif get_settings().require_employee_photos:
+        raise HTTPException(status_code=422, detail="A sales photograph is required")
+
     sale = SaleRecord(
         idempotency_key=payload.idempotency_key,
         challan_number=payload.challan_number,
@@ -77,6 +88,7 @@ def create_sale(
         kiln_6_inch=payload.kiln_6_inch,
         rate_4_inch_snapshot=rate_4.rate_per_1000 if rate_4 else None,
         rate_6_inch_snapshot=rate_6.rate_per_1000 if rate_6 else None,
+        photo_id=photo.id if photo else None,
         created_by=user.id,
     )
     db.add(sale)
