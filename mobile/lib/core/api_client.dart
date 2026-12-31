@@ -56,8 +56,8 @@ class ApiClient {
     return response;
   }
 
-  Future<Map<String, dynamic>> me() =>
-      _send('GET', '/api/v1/auth/me');
+  Future<Map<String, dynamic>> me() async =>
+      await _send('GET', '/api/v1/auth/me') as Map<String, dynamic>;
 
   Future<List<dynamic>> activeCustomers() async =>
       (await _send('GET', '/api/v1/customers/active')) as List<dynamic>;
@@ -65,8 +65,8 @@ class ApiClient {
   Future<Map<String, dynamic>> submit(
     String path,
     Map<String, dynamic> payload,
-  ) =>
-      _send('POST', path, body: payload);
+  ) async =>
+      await _send('POST', path, body: payload) as Map<String, dynamic>;
 
   Future<void> logout() async {
     final refresh = await _storage.read(key: 'refresh_token');
