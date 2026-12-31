@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -103,3 +106,46 @@ void main() {
     );
   });
 }
+
+
+  test('photo upload uses authenticated multipart and is not queued as JSON', () async {
+    final store = MemorySecureStore({'access_token': 'test-access-token'});
+    final client = ApiClient(
+      storage: store,
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/v1/photos');
+        expect(request.headers['authorization'], 'Bearer test-access-token');
+        expect(request.headers['content-type'], startsWith('multipart/form-data;'));
+        expect(request.bodyBytes, isNotEmpty);
+        return http.Response(jsonEncode({'id': 'photo-asset-id'}), 201);
+      }),
+    );
+    await client.restore();
+
+    final result = await client.uploadPhoto(
+      'production',
+      '123e4567-e89b-12d3-a456-426614174000',
+      Uint8List.fromList([0xff, 0xd8, 0xff, 0x01]),
+    );
+    expect(result['id'], 'photo-asset-id');
+    expect(await client.pendingSubmissionCount(), 0);
+  });
+
+  test('photo transport failure is visible and never enters JSON queue', () async {
+    final client = ApiClient(
+      storage: MemorySecureStore({'access_token': 'test-access-token'}),
+      client: MockClient((request) async => throw http.ClientException('offline')),
+    );
+    await client.restore();
+
+    await expectLater(
+      client.uploadPhoto(
+        'production',
+        '123e4567-e89b-12d3-a456-426614174000',
+        Uint8List.fromList([0xff, 0xd8, 0xff]),
+      ),
+      throwsA(isA<ApiException>().having((error) => error.statusCode, 'statusCode', isNull)),
+    );
+    expect(await client.pendingSubmissionCount(), 0);
+  });
