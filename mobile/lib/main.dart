@@ -223,10 +223,10 @@ class HomeScreen extends StatelessWidget {
             ),
           if (isAdmin) ...[
             const SizedBox(height: 12),
-            const Card(child: ListTile(
-              leading: Icon(Icons.admin_panel_settings_outlined),
-              title: Text('प्रशासक सुविधा'),
-              subtitle: Text('कर्मचारी, ग्राहक आणि स्प्रेडशीट सिंक व्यवस्थापन'),
+            Card(child: ListTile(
+              leading: const Icon(Icons.admin_panel_settings_outlined),
+              title: const Text('प्रशासक सुविधा'),
+              subtitle: const Text('कर्मचारी, ग्राहक आणि स्प्रेडशीट सिंक व्यवस्थापन'),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AdminHubScreen(api: api))),
             )),
           ],
