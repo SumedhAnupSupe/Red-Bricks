@@ -11,6 +11,9 @@ class DriveStorage(Protocol):
     def upload(self, *, content: bytes, mime_type: str, filename: str) -> dict:
         ...
 
+    def download(self, file_id: str) -> bytes:
+        ...
+
 
 class GoogleDriveStorage:
     def __init__(self, service_account_json: str, folder_id: str):
@@ -34,3 +37,6 @@ class GoogleDriveStorage:
             )
             .execute(num_retries=2)
         )
+
+    def download(self, file_id: str) -> bytes:
+        return self._service.files().get_media(fileId=file_id).execute(num_retries=0)
