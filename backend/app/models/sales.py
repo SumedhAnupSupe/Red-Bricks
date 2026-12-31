@@ -29,6 +29,10 @@ class SaleRecord(Base):
     kiln_6_inch: Mapped[str | None] = mapped_column(String(100), nullable=True)
     rate_4_inch_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     rate_6_inch_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    review_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    review_note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    reviewed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
