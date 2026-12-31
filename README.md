@@ -46,11 +46,13 @@ cd mobile
 flutter create --platforms=android .
 flutter pub get
 flutter test
-flutter run
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
 
 ## Configuration and safety
 
 Never commit credentials, Google service-account files, database URLs, signing keys, production workbook data or photographs. The root `.env.example` contains placeholders only. Production settings reject the development JWT secret and non-PostgreSQL database URLs.
 
-Vercel deployment scaffolding is present, but no Vercel project, production database, secrets, Google integrations or deployment has been configured. See `docs/deployment.md` for the safe preview setup and `AGENTS.md` / `docs/PROJECT_DELIVERABLES.md` for delivery and approval gates.
+The Google Drive photo adapter and Google Sheets outbox worker are implemented and tested with fake providers. They are not connected to a live Drive folder or spreadsheet. Before enabling them, configure the service-account JSON, a dedicated Drive folder, an owner-approved test spreadsheet ID, and the sync worker secret as documented in 'docs/deployment.md'. The scheduled workflow 'sync-outbox.yml' runs after it is enabled on the default branch and its GitHub secrets are configured.
+
+Vercel deployment scaffolding is present, but no Vercel project, production database, secrets or deployment has been configured. See 'docs/deployment.md' for the safe preview setup and 'AGENTS.md' / 'docs/PROJECT_DELIVERABLES.md' for delivery and approval gates.
