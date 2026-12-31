@@ -16,7 +16,7 @@
 | M3 — Customer master and rates | In progress | Customer CRUD/status, sales-authorized active-customer listing, effective-dated 4-inch/6-inch rate history, durable sale records, per-size rate snapshots, idempotent submission handling, migration and API tests are committed. Financial totals/rounding and photo/Sheets sync remain. |
 | M4 — Employee forms | In progress | Backend production, sales and worker-payment persistence and regression tests are committed. Flutter has Marathi login, permission-filtered dashboard, all three forms, editable dates and a persistent encrypted offline submission queue that retains idempotency keys and retries after session restoration/sign-in. Flutter CI run 52918522783 passed formatting, analysis, widget tests and debug APK build; the newer secure-storage abstraction and offline-queue regression tests are awaiting their latest run. Photo capture/upload, local editable drafts, field confirmation, device QA and Sheets sync remain. |
 | M5 — Google integrations | In progress (foundation only) | Durable PostgreSQL outbox jobs are created atomically with sales, production and worker-payment records; admin status listing and failed-job requeue endpoints exist. Google API execution, test workbook and Drive credentials/access remain blocked. |
-| M6 — Admin experience | In progress | Marathi mobile admin hub includes employee/customer/rate management, production/sales/payment review, reason-required approve/reject decisions and immutable before/after review audit history. Correction of submitted business fields remains a separate controlled workflow; device QA remains. |
+| M6 — Admin experience | In progress | Marathi mobile admin hub includes employee/customer/rate management, production/sales/payment review, reason-required approve/reject decisions, controlled corrections with reason, full before/after audit snapshots, review reset after correction, and outbox re-queue for reconciliation. Device QA remains. |
 | M7 — Quality and release | Not started | Requires agreed Android device matrix, deployment access and signing-key process. |
 
 ## Work completed in this branch
@@ -46,6 +46,7 @@
 - Added mobile administrator screens for employee account management, permission selection during creation, permission editing, customer management, effective-dated customer rates, read-only production/sales/worker-payment review and outbox review/retry.
 - Hardened malformed offline-queue handling to fail closed rather than overwrite unreadable queued data; updated the Marathi retry message to describe the actual next-session retry trigger.
 - Added admin review decisions for production, sales and worker-payment submissions. Each approve/reject decision requires a reason, updates review metadata, and writes an audit row with before/after review state and actor. Added admin-only audit-history API and Marathi mobile review controls/history dialog.
+- Added admin correction APIs for all three submission types with allowlisted fields, full schema revalidation, reason-required before/after audit snapshots, review reset to pending and outbox re-queue. Backend CI verifies PostgreSQL migrations and 36 API tests.
 
 ## Verification
 
