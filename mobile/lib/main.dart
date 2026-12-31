@@ -246,6 +246,7 @@ class AdminHubScreen extends StatelessWidget {
     body: ListView(padding: const EdgeInsets.all(16), children: [
       _tile(context, 'कर्मचारी व्यवस्थापन', EmployeeAdminScreen(api: api)),
       _tile(context, 'ग्राहक व्यवस्थापन', CustomerAdminScreen(api: api)),
+      _tile(context, 'नोंद पुनरावलोकन', SubmissionReviewScreen(api: api)),
       _tile(context, 'स्प्रेडशीट सिंक', SyncAdminScreen(api: api)),
     ]),
   );
@@ -274,20 +275,46 @@ class _EmployeeAdminScreenState extends State<EmployeeAdminScreen> {
   }
   Future<void> _add() async {
     final u = TextEditingController(), n = TextEditingController(), p = TextEditingController();
-    final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
-      title: const Text('नवीन कर्मचारी'),
-      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: u, decoration: const InputDecoration(labelText: 'वापरकर्तानाव')),
-        TextField(controller: n, decoration: const InputDecoration(labelText: 'कर्मचाऱ्याचे नाव')),
-        TextField(controller: p, obscureText: true, decoration: const InputDecoration(labelText: 'तात्पुरता पासवर्ड (१२+ अक्षरे)')),
-      ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('रद्द')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('जोडा'))],
-    ));
+    final selected = <String>{};
+    const options = {'production': 'उत्पादन', 'sales': 'विक्री', 'worker_payment': 'कामगार पेमेंट'};
+    final ok = await showDialog<bool>(context: context, builder: (dialogContext) =>
+      StatefulBuilder(builder: (context, refresh) => AlertDialog(
+        title: const Text('नवीन कर्मचारी'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: u, decoration: const InputDecoration(labelText: 'वापरकर्तानाव')),
+          TextField(controller: n, decoration: const InputDecoration(labelText: 'कर्मचाऱ्याचे नाव')),
+          TextField(controller: p, obscureText: true, decoration: const InputDecoration(labelText: 'तात्पुरता पासवर्ड (१६+ अक्षरे)')),
+          const SizedBox(height: 12),
+          const Align(alignment: Alignment.centerLeft, child: Text('फॉर्म परवानग्या', style: TextStyle(fontWeight: FontWeight.w600))),
+          for (final entry in options.entries)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(entry.value),
+              value: selected.contains(entry.key),
+              onChanged: (value) => refresh(() {
+                if (value == true) { selected.add(entry.key); } else { selected.remove(entry.key); }
+              }),
+            ),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('रद्द')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('जोडा')),
+        ],
+      )));
     if (ok == true) {
-      try {
-        await widget.api.createEmployee({'username': u.text.trim(), 'display_name': n.text.trim(), 'temporary_password': p.text, 'permissions': ['production', 'sales', 'worker_payment']});
-        await _load();
-      } on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+      if (u.text.trim().isEmpty || n.text.trim().isEmpty || p.text.length < 16) {
+        if (mounted) setState(() => error = 'वापरकर्तानाव, नाव आणि किमान १६ अक्षरांचा पासवर्ड आवश्यक आहे.');
+      } else {
+        try {
+          await widget.api.createEmployee({
+            'username': u.text.trim(),
+            'display_name': n.text.trim(),
+            'temporary_password': p.text,
+            'permissions': selected.toList(),
+          });
+          await _load();
+        } on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+      }
     }
     u.dispose(); n.dispose(); p.dispose();
   }
@@ -480,6 +507,83 @@ class _CustomerRatesScreenState extends State<CustomerRatesScreen> {
             trailing: Text('₹${value['rate_per_1000']}', style: const TextStyle(fontWeight: FontWeight.bold)),
           )),
     ])),
+  );
+}
+
+class SubmissionReviewScreen extends StatefulWidget {
+  const SubmissionReviewScreen({super.key, required this.api});
+  final ApiClient api;
+  @override
+  State<SubmissionReviewScreen> createState() => _SubmissionReviewScreenState();
+}
+
+class _SubmissionReviewScreenState extends State<SubmissionReviewScreen> {
+  List<dynamic> production = [];
+  List<dynamic> sales = [];
+  List<dynamic> payments = [];
+  bool loading = true;
+  String? error;
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    setState(() { loading = true; error = null; });
+    try {
+      final results = await Future.wait([
+        widget.api.adminProduction(),
+        widget.api.adminSales(),
+        widget.api.adminWorkerPayments(),
+      ]);
+      if (mounted) setState(() {
+        production = results[0]; sales = results[1]; payments = results[2]; loading = false;
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() { error = e.message; loading = false; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('नोंद पुनरावलोकन')),
+    body: loading
+      ? const Center(child: CircularProgressIndicator())
+      : RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            const Text('सर्व कर्मचारी नोंदी येथे फक्त पाहता येतात. दुरुस्ती किंवा मंजुरीची सुविधा अद्याप उपलब्ध नाही.'),
+            if (error != null) Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+            _section('उत्पादन नोंदी', production, (v) =>
+              'चलन: ${v['challan_number']} • ${v['production_date']}',
+              (v) => '${v['worker_name']} • ${v['brick_size']} • ${v['quantity_bricks']} विटा • पिंजरे: ${v['cage_count']} • भट्टी: ${v['kiln_number']}'),
+            _section('विक्री नोंदी', sales, (v) =>
+              'चलन: ${v['challan_number']} • ${v['sale_date']}',
+              (v) => 'वाहन: ${v['vehicle_number']} • ४ इंच: ${v['quantity_4_inch']} • ६ इंच: ${v['quantity_6_inch']}'),
+            _section('कामगार पेमेंट नोंदी', payments, (v) =>
+              '${v['worker_name']} • ${v['payment_date']}',
+              (v) => '${v['payment_type']} • ₹${v['amount']} • ${v['payment_info'] ?? ''}'),
+          ]),
+        ),
+  );
+
+  Widget _section(String title, List<dynamic> values, String Function(Map<String, dynamic>) heading,
+      String Function(Map<String, dynamic>) detail) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 20),
+      Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      if (values.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('नोंदी उपलब्ध नाहीत.')),
+      for (final item in values)
+        if (item is Map<String, dynamic>)
+          Card(child: ListTile(
+            title: Text(heading(item)),
+            subtitle: Text(detail(item)),
+            isThreeLine: true,
+          )),
+    ],
   );
 }
 
