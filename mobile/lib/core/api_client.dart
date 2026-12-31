@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -101,6 +103,71 @@ class ApiClient {
         'pending_count': await pendingSubmissionCount(),
       };
     }
+  }
+
+  /// Uploads a compressed employee photograph before its form submission.
+  /// Uploads are idempotent but deliberately are not queued as JSON because
+  /// binary photo bytes must not be placed in the secure-storage submission queue.
+  Future<Map<String, dynamic>> uploadPhoto(
+    String submissionType,
+    String idempotencyKey,
+    Uint8List bytes,
+  ) async {
+    if (_accessToken == null) {
+      throw const ApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+    }
+
+    Future<http.Response> performUpload() async {
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$apiBaseUrl/api/v1/photos'),
+      );
+      request.headers['Authorization'] = 'Bearer $_accessToken';
+      request.fields['submission_type'] = submissionType;
+      request.fields['idempotency_key'] = idempotencyKey;
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          bytes,
+          filename: 'submission-photo.jpg',
+          contentType: MediaType('image', 'jpeg'),
+        ),
+      );
+      final streamed = await _client.send(request).timeout(
+            const Duration(seconds: 45),
+          );
+      return http.Response.fromStream(streamed);
+    }
+
+    http.Response response;
+    try {
+      response = await performUpload();
+      if (response.statusCode == 401) {
+        if (!await _refresh()) {
+          await clearSession();
+          throw const ApiException('सत्र संपले आहे. पुन्हा लॉगिन करा.', statusCode: 401);
+        }
+        response = await performUpload();
+      }
+    } on ApiException {
+      rethrow;
+    } on Exception {
+      throw const ApiException('फोटो अपलोड झाला नाही. इंटरनेट तपासून पुन्हा प्रयत्न करा.');
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'फोटो अपलोड झाला नाही.';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['detail'] is String) {
+          message = decoded['detail'] as String;
+        }
+      } catch (_) {
+        // Keep the safe Marathi fallback for non-JSON server errors.
+      }
+      throw ApiException(message, statusCode: response.statusCode);
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
   Future<List<Map<String, dynamic>>> _readQueue() async {
