@@ -528,7 +528,7 @@ class _SubmissionReviewScreenState extends State<SubmissionReviewScreen> {
   void initState() { super.initState(); _load(); }
 
   Future<void> _load() async {
-    setState(() { loading = true; error = null; });
+    if (mounted) setState(() { loading = true; error = null; });
     try {
       final results = await Future.wait([
         widget.api.adminProduction(),
@@ -543,6 +543,120 @@ class _SubmissionReviewScreenState extends State<SubmissionReviewScreen> {
     }
   }
 
+  Future<void> _decide(String type, Map<String, dynamic> item, String status) async {
+    final reason = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(status == 'approved' ? 'नोंद मंजूर करा' : 'नोंद नाकारा'),
+        content: TextField(
+          controller: reason,
+          minLines: 2,
+          maxLines: 4,
+          decoration: const InputDecoration(labelText: 'कारण / तपासणी नोंद (आवश्यक)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('रद्द करा')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('पुष्टी करा')),
+        ],
+      ),
+    );
+    if (accepted == true) {
+      if (reason.text.trim().length < 3) {
+        if (mounted) setState(() => error = 'कृपया किमान ३ अक्षरांचे कारण लिहा.');
+      } else {
+        try {
+          await widget.api.decideReview(type, item['id'] as String, status, reason.text.trim());
+          await _load();
+        } on ApiException catch (e) {
+          if (mounted) setState(() => error = e.message);
+        }
+      }
+    }
+    reason.dispose();
+  }
+
+  Future<void> _history(String type, Map<String, dynamic> item) async {
+    try {
+      final entries = await widget.api.reviewHistory(type, item['id'] as String);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('तपासणी इतिहास'),
+          content: SizedBox(
+            width: 420,
+            child: entries.isEmpty
+                ? const Text('अद्याप कोणतीही प्रशासकीय तपासणी नाही.')
+                : ListView(
+                    shrinkWrap: true,
+                    children: entries.map((entry) => ListTile(
+                      title: Text('${entry['action']}'),
+                      subtitle: Text('${entry['reason']}\n${entry['created_at']}'),
+                    )).toList(),
+                  ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('बंद करा'))],
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    }
+  }
+
+  String _statusLabel(dynamic status) => switch (status) {
+    'approved' => 'मंजूर',
+    'rejected' => 'नाकारीत',
+    _ => 'प्रलंबित',
+  };
+
+  Widget _section(String type, String title, List<dynamic> values,
+      String Function(Map<String, dynamic>) heading, String Function(Map<String, dynamic>) detail) =>
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        if (values.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('नोंदी उपलब्ध नाहीत.')),
+        for (final value in values)
+          if (value is Map<String, dynamic>)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(heading(value), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Text(detail(value)),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Chip(label: Text('तपासणी: ${_statusLabel(value['review_status'])}')),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: 'इतिहास',
+                      onPressed: () => _history(type, value),
+                      icon: const Icon(Icons.history),
+                    ),
+                  ]),
+                  if ((value['review_note'] as String?)?.isNotEmpty == true)
+                    Text('शेरा: ${value['review_note']}'),
+                  Wrap(spacing: 8, children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _decide(type, value, 'approved'),
+                      icon: const Icon(Icons.check),
+                      label: const Text('मंजूर'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _decide(type, value, 'rejected'),
+                      icon: const Icon(Icons.close),
+                      label: const Text('नाकारा'),
+                    ),
+                  ]),
+                ]),
+              ),
+            ),
+      ],
+    );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('नोंद पुनरावलोकन')),
@@ -551,39 +665,22 @@ class _SubmissionReviewScreenState extends State<SubmissionReviewScreen> {
       : RefreshIndicator(
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.all(16), children: [
-            const Text('सर्व कर्मचारी नोंदी येथे फक्त पाहता येतात. दुरुस्ती किंवा मंजुरीची सुविधा अद्याप उपलब्ध नाही.'),
+            const Text('प्रत्येक मंजुरी किंवा नकार कारणासह नोंदवला जातो. मूळ कर्मचारी नोंदी बदलल्या जात नाहीत; प्रशासकीय तपासणीचा इतिहास स्वतंत्रपणे जतन होतो.'),
             if (error != null) Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
-            _section('उत्पादन नोंदी', production, (v) =>
+            _section('production', 'उत्पादन नोंदी', production, (v) =>
               'चलन: ${v['challan_number']} • ${v['production_date']}',
               (v) => '${v['worker_name']} • ${v['brick_size']} • ${v['quantity_bricks']} विटा • पिंजरे: ${v['cage_count']} • भट्टी: ${v['kiln_number']}'),
-            _section('विक्री नोंदी', sales, (v) =>
+            _section('sales', 'विक्री नोंदी', sales, (v) =>
               'चलन: ${v['challan_number']} • ${v['sale_date']}',
               (v) => 'वाहन: ${v['vehicle_number']} • ४ इंच: ${v['quantity_4_inch']} • ६ इंच: ${v['quantity_6_inch']}'),
-            _section('कामगार पेमेंट नोंदी', payments, (v) =>
+            _section('worker_payment', 'कामगार पेमेंट नोंदी', payments, (v) =>
               '${v['worker_name']} • ${v['payment_date']}',
               (v) => '${v['payment_type']} • ₹${v['amount']} • ${v['payment_info'] ?? ''}'),
           ]),
         ),
-  );
-
-  Widget _section(String title, List<dynamic> values, String Function(Map<String, dynamic>) heading,
-      String Function(Map<String, dynamic>) detail) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const SizedBox(height: 20),
-      Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      if (values.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('नोंदी उपलब्ध नाहीत.')),
-      for (final item in values)
-        if (item is Map<String, dynamic>)
-          Card(child: ListTile(
-            title: Text(heading(item)),
-            subtitle: Text(detail(item)),
-            isThreeLine: true,
-          )),
-    ],
   );
 }
 
