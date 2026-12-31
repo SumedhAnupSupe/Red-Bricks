@@ -1,6 +1,6 @@
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -39,6 +39,7 @@ def _matches_signature(content: bytes, mime_type: str) -> bool:
 
 @router.post("", response_model=PhotoAssetView, status_code=status.HTTP_201_CREATED)
 async def upload_photo(
+    response: Response,
     submission_type: str = Form(...),
     idempotency_key: UUID = Form(...),
     file: UploadFile = File(...),
@@ -56,6 +57,7 @@ async def upload_photo(
     if existing is not None:
         if existing.created_by != user.id or existing.submission_type != submission_type:
             raise HTTPException(status_code=409, detail="Photo idempotency key was already used")
+        response.status_code = 200
         return existing
 
     mime_type = file.content_type or ""
