@@ -77,7 +77,7 @@ jobs:
               "storeFile": "app/upload-keystore.jks",
           }
           Path("android/key.properties").write_text(
-              "".join(f"{key}={value}\\n" for key, value in properties.items()),
+              "".join(f"{key}={value}\n" for key, value in properties.items()),
               encoding="utf-8",
           )
 
@@ -87,13 +87,13 @@ jobs:
               raise SystemExit("Unexpected Flutter Gradle template; refusing an unsigned or debug-signed release.")
 
           imports = (
-              "import java.io.FileInputStream\\n"
-              "import java.util.Properties\\n\\n"
-              "val keystoreProperties = Properties()\\n"
-              'val keystorePropertiesFile = rootProject.file("key.properties")\\n'
-              "if (keystorePropertiesFile.exists()) {\\n"
-              "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\\n"
-              "}\\n\\n"
+              "import java.io.FileInputStream\n"
+              "import java.util.Properties\n\n"
+              "val keystoreProperties = Properties()\n"
+              'val keystorePropertiesFile = rootProject.file("key.properties")\n'
+              "if (keystorePropertiesFile.exists()) {\n"
+              "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
+              "}\n\n"
           )
           source = imports + source
           signing = """    signingConfigs {
