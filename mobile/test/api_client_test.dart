@@ -24,6 +24,42 @@ class MemorySecureStore implements SecureStore {
   Future<void> delete(String key) async {
     values.remove(key);
   }
+
+  test('offline submissions are never synced under another employee account', () async {
+    var online = false;
+    var requests = 0;
+    final store = MemorySecureStore({
+      'access_token': 'employee-a-token',
+      'user_id': 'employee-a',
+    });
+    final client = ApiClient(
+      storage: store,
+      client: MockClient((request) async {
+        requests++;
+        if (!online) throw http.ClientException('offline');
+        return http.Response('{}', 201);
+      }),
+    );
+    await client.restore();
+    await client.submit('/api/v1/production', payload);
+    expect(await client.pendingSubmissionCount(), 1);
+
+    await client.clearSession();
+    await store.write('access_token', 'employee-b-token');
+    await store.write('user_id', 'employee-b');
+    await client.restore();
+    online = true;
+    expect(await client.syncPendingSubmissions(), 1);
+    expect(requests, 1);
+
+    await client.clearSession();
+    await store.write('access_token', 'employee-a-token');
+    await store.write('user_id', 'employee-a');
+    await client.restore();
+    expect(await client.syncPendingSubmissions(), 0);
+    expect(requests, 2);
+  });
+
 }
 
 void main() {
@@ -34,7 +70,7 @@ void main() {
 
   test('transport failure queues a submission and successful sync removes it', () async {
     var online = false;
-    final store = MemorySecureStore({'access_token': 'test-access-token'});
+    final store = MemorySecureStore({'access_token': 'test-access-token', 'user_id': 'employee-a'});
     final client = ApiClient(
       storage: store,
       client: MockClient((request) async {
@@ -74,7 +110,7 @@ void main() {
 
   test('server failure during sync preserves the queued submission', () async {
     var online = false;
-    final store = MemorySecureStore({'access_token': 'test-access-token'});
+    final store = MemorySecureStore({'access_token': 'test-access-token', 'user_id': 'employee-a'});
     final client = ApiClient(
       storage: store,
       client: MockClient((request) async {
