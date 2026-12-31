@@ -53,7 +53,7 @@
 - Added a mobile manual-sync reconciliation flow and request test.
 - Added an employee dashboard offline-queue status card with a per-account pending count, a manual sync action, and a refresh when returning from a form; added widget coverage for the count and cross-account isolation.
 - Added a protected, manually dispatched signed-release APK workflow. It requires an HTTPS API URL and four Android signing secrets; it never falls back to a debug key.
-- Hardened Google Drive photo idempotency: the adapter tags files with a stable app property, searches for a prior accepted upload before creating, and disables blind automatic retries for non-idempotent create calls; fake-provider tests cover recovery and retry policy.
+- Hardened Google Drive photo idempotency: the adapter tags files with an employee/form-scoped stable app property, searches for a prior accepted upload before creating, and disables blind automatic retries for non-idempotent create calls; fake-provider tests cover recovery and retry policy.
 
 ## Verification
 
