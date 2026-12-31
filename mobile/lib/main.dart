@@ -363,7 +363,7 @@ class _ProductionFormState extends SubmissionForm<ProductionForm> {
       DropdownButtonFormField<String>(
         initialValue: size,
         decoration: const InputDecoration(labelText: 'वीट आकार'),
-        items: const [DropdownMenuItem(initialValue: '4_inch', child: Text('४ इंच')), DropdownMenuItem(initialValue: '6_inch', child: Text('६ इंच'))],
+        items: const [DropdownMenuItem(value: '4_inch', child: Text('४ इंच')), DropdownMenuItem(value: '6_inch', child: Text('६ इंच'))],
         onChanged: (v) => setState(() => size = v ?? size),
       ),
       const SizedBox(height: 14),
@@ -419,7 +419,7 @@ class _PaymentFormState extends SubmissionForm<PaymentForm> {
       DropdownButtonFormField<String>(
         initialValue: type,
         decoration: const InputDecoration(labelText: 'पेमेंट प्रकार'),
-        items: const [DropdownMenuItem(initialValue: 'advance', child: Text('अॅडव्हान्स')), DropdownMenuItem(initialValue: 'weekly_salary', child: Text('आठवड्याचा पगार'))],
+        items: const [DropdownMenuItem(value: 'advance', child: Text('अॅडव्हान्स')), DropdownMenuItem(value: 'weekly_salary', child: Text('आठवड्याचा पगार'))],
         onChanged: (v) => setState(() => type = v ?? type),
       ),
       const SizedBox(height: 14),
@@ -525,14 +525,14 @@ class _SalesFormState extends SubmissionForm<SalesForm> {
               DropdownButtonFormField<String>(
                 initialValue: customerId,
                 decoration: const InputDecoration(labelText: 'ग्राहक'),
-                items: customers.map((c) => DropdownMenuItem<String>(initialValue: c['id'] as String, child: Text(c['name'] as String))).toList(),
+                items: customers.map((c) => DropdownMenuItem<String>(value: c['id'] as String, child: Text(c['name'] as String))).toList(),
                 onChanged: (v) => setState(() => customerId = v),
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 initialValue: size,
                 decoration: const InputDecoration(labelText: 'मुख्य वीट आकार'),
-                items: const [DropdownMenuItem(initialValue: '4_inch', child: Text('४ इंच')), DropdownMenuItem(initialValue: '6_inch', child: Text('६ इंच'))],
+                items: const [DropdownMenuItem(value: '4_inch', child: Text('४ इंच')), DropdownMenuItem(value: '6_inch', child: Text('६ इंच'))],
                 onChanged: (v) => setState(() { size = v ?? size; additional4 = false; }),
               ),
               const SizedBox(height: 14),
@@ -545,7 +545,7 @@ class _SalesFormState extends SubmissionForm<SalesForm> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('अतिरिक्त ४ इंच विटा आहेत का?'),
-                  initialValue: additional4,
+                  value: additional4,
                   onChanged: (v) => setState(() => additional4 = v),
                 ),
                 if (additional4) ...[
