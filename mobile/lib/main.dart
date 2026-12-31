@@ -1,32 +1,525 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
-void main() {
-  runApp(const RedBricksApp());
-}
+import 'core/api_client.dart';
 
-class RedBricksApp extends StatelessWidget {
+void main() => runApp(const RedBricksApp());
+
+class RedBricksApp extends StatefulWidget {
   const RedBricksApp({super.key});
 
   @override
+  State<RedBricksApp> createState() => _RedBricksAppState();
+}
+
+class _RedBricksAppState extends State<RedBricksApp> {
+  final ApiClient api = ApiClient();
+  Map<String, dynamic>? user;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
+  Future<void> _restore() async {
+    await api.restore();
+    try {
+      user = await api.me();
+    } catch (_) {
+      await api.clearSession();
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  void _signedIn(Map<String, dynamic> value) {
+    setState(() {
+      user = value;
+      loading = false;
+    });
+  }
+
+  Future<void> _signOut() async {
+    await api.logout();
+    if (mounted) setState(() => user = null);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    const brickRed = Color(0xFF9B3528);
+    const brick = Color(0xFF963B2F);
     return MaterialApp(
       title: 'Red Bricks',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: brickRed),
+        colorScheme: ColorScheme.fromSeed(seedColor: brick),
         useMaterial3: true,
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
+          filled: true,
+        ),
       ),
-      home: const Scaffold(
+      home: loading
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : user == null
+              ? LoginScreen(api: api, onSignedIn: _signedIn)
+              : HomeScreen(api: api, user: user!, onSignOut: _signOut),
+    );
+  }
+}
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key, required this.api, required this.onSignedIn});
+  final ApiClient api;
+  final ValueChanged<Map<String, dynamic>> onSignedIn;
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final username = TextEditingController();
+  final password = TextEditingController();
+  bool busy = false;
+  bool obscure = true;
+  String? error;
+
+  @override
+  void dispose() {
+    username.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _login() async {
+    if (username.text.trim().isEmpty || password.text.isEmpty) {
+      setState(() => error = 'वापरकर्तानाव आणि पासवर्ड भरा.');
+      return;
+    }
+    setState(() { busy = true; error = null; });
+    try {
+      await widget.api.login(username.text.trim(), password.text);
+      final profile = await widget.api.me();
+      widget.onSignedIn(profile);
+    } on ApiException catch (e) {
+      setState(() => error = e.statusCode == 401
+          ? 'वापरकर्तानाव किंवा पासवर्ड चुकीचा आहे.'
+          : e.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
           child: Center(
-            child: Text(
-              'रेड ब्रिक्स',
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(Icons.grid_view_rounded, size: 54, color: Color(0xFF963B2F)),
+                    const SizedBox(height: 12),
+                    const Text('रेड ब्रिक्स', textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    Text('कर्मचारी लॉगिन', textAlign: TextAlign.center,
+                        style: TextStyle(color: Theme.of(context).colorScheme.secondary)),
+                    const SizedBox(height: 32),
+                    TextField(
+                      controller: username,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: 'वापरकर्तानाव', prefixIcon: Icon(Icons.person_outline)),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: password,
+                      obscureText: obscure,
+                      onSubmitted: (_) => busy ? null : _login(),
+                      decoration: InputDecoration(
+                        labelText: 'पासवर्ड',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(() => obscure = !obscure),
+                          icon: Icon(obscure ? Icons.visibility : Icons.visibility_off),
+                        ),
+                      ),
+                    ),
+                    if (error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    ],
+                    const SizedBox(height: 22),
+                    FilledButton(
+                      onPressed: busy ? null : _login,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        child: busy
+                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Text('लॉगिन करा'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
+      );
+}
+
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key, required this.api, required this.user, required this.onSignOut});
+  final ApiClient api;
+  final Map<String, dynamic> user;
+  final Future<void> Function() onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final permissions = (user['permissions'] as List<dynamic>? ?? []).cast<String>();
+    final isAdmin = user['is_admin'] == true;
+    final modules = <({String title, String subtitle, IconData icon, Widget screen})>[];
+    if (isAdmin || permissions.contains('production')) {
+      modules.add((title: 'तयार मालाचे उत्पादन', subtitle: 'उत्पादन नोंदवा', icon: Icons.factory_outlined, screen: ProductionForm(api: api)));
+    }
+    if (isAdmin || permissions.contains('sales')) {
+      modules.add((title: 'विक्री', subtitle: 'विक्रीची नोंद करा', icon: Icons.local_shipping_outlined, screen: SalesForm(api: api)));
+    }
+    if (isAdmin || permissions.contains('worker_payment')) {
+      modules.add((title: 'आळेवाले पेमेंट', subtitle: 'कामगार पेमेंट नोंदवा', icon: Icons.payments_outlined, screen: PaymentForm(api: api)));
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('रेड ब्रिक्स'),
+        actions: [IconButton(tooltip: 'लॉगआउट', onPressed: onSignOut, icon: const Icon(Icons.logout))],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text('नमस्कार, ${user['display_name'] ?? user['username']}', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 5),
+          Text(isAdmin ? 'प्रशासक खाते' : 'कर्मचारी खाते', style: TextStyle(color: Theme.of(context).colorScheme.secondary)),
+          const SizedBox(height: 24),
+          const Text('काम निवडा', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 12),
+          if (modules.isEmpty)
+            const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('या खात्यासाठी कोणतेही फॉर्म परवानगी दिलेले नाहीत. प्रशासकाशी संपर्क साधा.'))),
+          for (final module in modules)
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                leading: CircleAvatar(child: Icon(module.icon)),
+                title: Text(module.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(module.subtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => module.screen)),
+              ),
+            ),
+          if (isAdmin) ...[
+            const SizedBox(height: 12),
+            const Card(child: ListTile(
+              leading: Icon(Icons.admin_panel_settings_outlined),
+              title: Text('प्रशासक सुविधा'),
+              subtitle: Text('कर्मचारी, ग्राहक, नोंदी आणि सिंक व्यवस्थापनासाठी प्रशासक वेब/API सुविधा उपलब्ध आहेत. मोबाइल प्रशासक स्क्रीन अद्याप तयार होत आहेत.'),
+            )),
+          ],
+        ],
       ),
     );
   }
+}
+
+abstract class SubmissionForm<T extends StatefulWidget> extends State<T> {
+  bool busy = false;
+  String? message;
+  bool success = false;
+
+  Future<void> send(Future<Map<String, dynamic>> Function() action) async {
+    setState(() { busy = true; message = null; success = false; });
+    try {
+      await action();
+      setState(() { success = true; message = 'नोंद यशस्वीरीत्या जतन झाली.'; });
+    } on ApiException catch (e) {
+      setState(() { message = e.message; });
+    } catch (_) {
+      setState(() { message = 'नोंद जतन करता आली नाही. पुन्हा प्रयत्न करा.'; });
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget statusMessage() => message == null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(message!, style: TextStyle(color: success ? Colors.green.shade700 : Colors.red.shade700)),
+        );
+
+  Widget field(TextEditingController controller, String label, {TextInputType keyboard = TextInputType.text, bool required = true}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: TextField(
+          controller: controller,
+          keyboardType: keyboard,
+          decoration: InputDecoration(labelText: label, suffixText: required ? '*' : null),
+        ),
+      );
+
+  Widget submitButton() => SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: busy ? null : submit,
+          icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save_outlined),
+          label: Text(busy ? 'जतन होत आहे...' : 'नोंद जतन करा'),
+        ),
+      );
+
+  Future<void> submit();
+}
+
+class ProductionForm extends StatefulWidget {
+  const ProductionForm({super.key, required this.api});
+  final ApiClient api;
+  @override
+  State<ProductionForm> createState() => _ProductionFormState();
+}
+
+class _ProductionFormState extends SubmissionForm<ProductionForm> {
+  final challan = TextEditingController();
+  final worker = TextEditingController();
+  final quantity = TextEditingController();
+  final cages = TextEditingController();
+  final kiln = TextEditingController();
+  String size = '4_inch';
+
+  @override
+  void dispose() { challan.dispose(); worker.dispose(); quantity.dispose(); cages.dispose(); kiln.dispose(); super.dispose(); }
+
+  @override
+  Future<void> submit() async {
+    if ([challan, worker, quantity, cages, kiln].any((c) => c.text.trim().isEmpty)) {
+      setState(() => message = 'सर्व आवश्यक माहिती भरा.');
+      return;
+    }
+    final q = int.tryParse(quantity.text), cageCount = int.tryParse(cages.text);
+    if (q == null || q < 0 || cageCount == null || cageCount < 0) {
+      setState(() => message = 'प्रमाण आणि पिंजरे संख्या योग्य भरा.');
+      return;
+    }
+    await send(() => widget.api.submit('/api/v1/production', {
+      'idempotency_key': const Uuid().v4(),
+      'challan_number': challan.text.trim(),
+      'production_date': DateTime.now().toIso8601String().substring(0, 10),
+      'worker_name': worker.text.trim(),
+      'brick_size': size,
+      'quantity_bricks': q,
+      'cage_count': cageCount,
+      'kiln_number': kiln.text.trim(),
+    }));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('तयार मालाचे उत्पादन')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      statusMessage(),
+      field(challan, 'चलन क्रमांक'),
+      field(worker, 'आळेवाले / कामगाराचे नाव'),
+      DropdownButtonFormField<String>(
+        value: size,
+        decoration: const InputDecoration(labelText: 'वीट आकार'),
+        items: const [DropdownMenuItem(value: '4_inch', child: Text('४ इंच')), DropdownMenuItem(value: '6_inch', child: Text('६ इंच'))],
+        onChanged: (v) => setState(() => size = v ?? size),
+      ),
+      const SizedBox(height: 14),
+      field(quantity, 'विटांचे प्रमाण', keyboard: TextInputType.number),
+      field(cages, 'पिंजरे संख्या', keyboard: TextInputType.number),
+      field(kiln, 'भट्टी क्रमांक'),
+      submitButton(),
+    ]),
+  );
+}
+
+class PaymentForm extends StatefulWidget {
+  const PaymentForm({super.key, required this.api});
+  final ApiClient api;
+  @override
+  State<PaymentForm> createState() => _PaymentFormState();
+}
+
+class _PaymentFormState extends SubmissionForm<PaymentForm> {
+  final worker = TextEditingController();
+  final amount = TextEditingController();
+  final info = TextEditingController();
+  String type = 'advance';
+
+  @override
+  void dispose() { worker.dispose(); amount.dispose(); info.dispose(); super.dispose(); }
+
+  @override
+  Future<void> submit() async {
+    final value = num.tryParse(amount.text.trim());
+    if (worker.text.trim().isEmpty || value == null || value <= 0) {
+      setState(() => message = 'कामगाराचे नाव आणि योग्य रक्कम भरा.');
+      return;
+    }
+    await send(() => widget.api.submit('/api/v1/worker-payments', {
+      'idempotency_key': const Uuid().v4(),
+      'payment_date': DateTime.now().toIso8601String().substring(0, 10),
+      'worker_name': worker.text.trim(),
+      'payment_type': type,
+      'amount': value.toStringAsFixed(2),
+      'payment_info': info.text.trim().isEmpty ? null : info.text.trim(),
+    }));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('आळेवाले पेमेंट')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      statusMessage(),
+      field(worker, 'आळेवाले / कामगाराचे नाव'),
+      DropdownButtonFormField<String>(
+        value: type,
+        decoration: const InputDecoration(labelText: 'पेमेंट प्रकार'),
+        items: const [DropdownMenuItem(value: 'advance', child: Text('अॅडव्हान्स')), DropdownMenuItem(value: 'weekly_salary', child: Text('आठवड्याचा पगार'))],
+        onChanged: (v) => setState(() => type = v ?? type),
+      ),
+      const SizedBox(height: 14),
+      field(amount, 'रक्कम (₹)', keyboard: const TextInputType.numberWithOptions(decimal: true)),
+      field(info, 'पेमेंट माहिती / शेरा', required: false),
+      submitButton(),
+    ]),
+  );
+}
+
+class SalesForm extends StatefulWidget {
+  const SalesForm({super.key, required this.api});
+  final ApiClient api;
+  @override
+  State<SalesForm> createState() => _SalesFormState();
+}
+
+class _SalesFormState extends SubmissionForm<SalesForm> {
+  final challan = TextEditingController();
+  final vehicle = TextEditingController();
+  final qty4 = TextEditingController();
+  final kiln4 = TextEditingController();
+  final qty6 = TextEditingController();
+  final kiln6 = TextEditingController();
+  List<dynamic> customers = [];
+  String? customerId;
+  String size = '4_inch';
+  bool additional4 = false;
+  bool loadingCustomers = true;
+
+  @override
+  void initState() { super.initState(); _loadCustomers(); }
+
+  Future<void> _loadCustomers() async {
+    try {
+      customers = await widget.api.activeCustomers();
+      if (customers.isNotEmpty) customerId = customers.first['id'] as String;
+    } on ApiException catch (e) {
+      message = e.message;
+    } finally {
+      if (mounted) setState(() => loadingCustomers = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    challan.dispose(); vehicle.dispose(); qty4.dispose(); kiln4.dispose(); qty6.dispose(); kiln6.dispose(); super.dispose();
+  }
+
+  @override
+  Future<void> submit() async {
+    if (challan.text.trim().isEmpty || vehicle.text.trim().isEmpty || customerId == null) {
+      setState(() => message = 'चलन, वाहन आणि ग्राहक निवडा.');
+      return;
+    }
+    final q4 = size == '4_inch' || additional4 ? int.tryParse(qty4.text) : 0;
+    final q6 = size == '6_inch' ? int.tryParse(qty6.text) : 0;
+    if ((q4 == null || q4 < 0) || (q6 == null || q6 <= 0 && size == '6_inch')) {
+      setState(() => message = 'विटांचे प्रमाण योग्य भरा.');
+      return;
+    }
+    if (size == '4_inch' && (q4 <= 0 || kiln4.text.trim().isEmpty)) {
+      setState(() => message = '४ इंच प्रमाण आणि भट्टी क्रमांक भरा.');
+      return;
+    }
+    if (size == '6_inch' && kiln6.text.trim().isEmpty) {
+      setState(() => message = '६ इंच भट्टी क्रमांक भरा.');
+      return;
+    }
+    if (additional4 && (q4 <= 0 || kiln4.text.trim().isEmpty)) {
+      setState(() => message = 'अतिरिक्त ४ इंच विटांचे प्रमाण आणि भट्टी क्रमांक भरा.');
+      return;
+    }
+    await send(() => widget.api.submit('/api/v1/sales', {
+      'idempotency_key': const Uuid().v4(),
+      'challan_number': challan.text.trim(),
+      'sale_date': DateTime.now().toIso8601String().substring(0, 10),
+      'vehicle_number': vehicle.text.trim(),
+      'customer_id': customerId,
+      'brick_size': size,
+      'has_additional_4_inch': size == '6_inch' ? additional4 : null,
+      'quantity_4_inch': q4,
+      'kiln_4_inch': q4 > 0 ? kiln4.text.trim() : null,
+      'quantity_6_inch': q6,
+      'kiln_6_inch': q6 > 0 ? kiln6.text.trim() : null,
+    }));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('विक्री')),
+    body: loadingCustomers
+        ? const Center(child: CircularProgressIndicator())
+        : ListView(padding: const EdgeInsets.all(20), children: [
+            statusMessage(),
+            if (customers.isEmpty)
+              const Text('सक्रिय ग्राहक उपलब्ध नाहीत. प्रशासकाशी संपर्क साधा.')
+            else ...[
+              field(challan, 'चलन क्रमांक'),
+              field(vehicle, 'वाहन क्रमांक'),
+              DropdownButtonFormField<String>(
+                value: customerId,
+                decoration: const InputDecoration(labelText: 'ग्राहक'),
+                items: customers.map((c) => DropdownMenuItem<String>(value: c['id'] as String, child: Text(c['name'] as String))).toList(),
+                onChanged: (v) => setState(() => customerId = v),
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                value: size,
+                decoration: const InputDecoration(labelText: 'मुख्य वीट आकार'),
+                items: const [DropdownMenuItem(value: '4_inch', child: Text('४ इंच')), DropdownMenuItem(value: '6_inch', child: Text('६ इंच'))],
+                onChanged: (v) => setState(() { size = v ?? size; additional4 = false; }),
+              ),
+              const SizedBox(height: 14),
+              if (size == '4_inch') ...[
+                field(qty4, '४ इंच विटांचे प्रमाण', keyboard: TextInputType.number),
+                field(kiln4, '४ इंच भट्टी क्रमांक'),
+              ] else ...[
+                field(qty6, '६ इंच विटांचे प्रमाण', keyboard: TextInputType.number),
+                field(kiln6, '६ इंच भट्टी क्रमांक'),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('अतिरिक्त ४ इंच विटा आहेत का?'),
+                  value: additional4,
+                  onChanged: (v) => setState(() => additional4 = v),
+                ),
+                if (additional4) ...[
+                  field(qty4, '४ इंच विटांचे प्रमाण', keyboard: TextInputType.number),
+                  field(kiln4, '४ इंच भट्टी क्रमांक'),
+                ],
+              ],
+              submitButton(),
+            ],
+          ]),
+  );
 }
