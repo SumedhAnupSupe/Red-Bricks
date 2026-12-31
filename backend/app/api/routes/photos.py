@@ -80,7 +80,7 @@ async def upload_photo(
             content=content,
             mime_type=mime_type,
             filename=filename,
-            idempotency_key=str(idempotency_key),
+            idempotency_key=f"{user.id}:{submission_type}:{idempotency_key}",
         )
     except (HttpError, GoogleAuthError, OSError, TimeoutError):
         raise HTTPException(status_code=502, detail="Photo could not be stored in Google Drive") from None
