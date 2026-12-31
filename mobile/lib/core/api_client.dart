@@ -22,9 +22,11 @@ class ApiClient {
       : _client = client ?? http.Client(),
         _storage = storage ?? const FlutterSecureStorage();
 
+  static const _pendingQueueKey = 'pending_submissions_v1';
   final http.Client _client;
   final FlutterSecureStorage _storage;
   String? _accessToken;
+  Future<void> _queueLock = Future<void>.value();
 
   Future<void> restore() async {
     _accessToken = await _storage.read(key: 'access_token');
@@ -65,8 +67,99 @@ class ApiClient {
   Future<Map<String, dynamic>> submit(
     String path,
     Map<String, dynamic> payload,
-  ) async =>
-      await _send('POST', path, body: payload) as Map<String, dynamic>;
+  ) async {
+    try {
+      return await _send('POST', path, body: payload) as Map<String, dynamic>;
+    } on ApiException catch (error) {
+      // Queue only transport failures. Validation/auth/server responses must
+      // remain visible to the employee rather than being silently deferred.
+      if (error.statusCode != null) rethrow;
+      await _enqueue(path, payload);
+      return {
+        'queued_offline': true,
+        'pending_count': await pendingSubmissionCount(),
+      };
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _readQueue() async {
+    final raw = await _storage.read(key: _pendingQueueKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    } catch (_) {
+      // Do not destroy a malformed queue automatically; surface it as an
+      // empty queue and leave the original encrypted value available.
+      return [];
+    }
+  }
+
+  Future<void> _writeQueue(List<Map<String, dynamic>> queue) async {
+    if (queue.isEmpty) {
+      await _storage.delete(key: _pendingQueueKey);
+    } else {
+      await _storage.write(key: _pendingQueueKey, value: jsonEncode(queue));
+    }
+  }
+
+  Future<void> _enqueue(String path, Map<String, dynamic> payload) async {
+    final previous = _queueLock;
+    final completer = Completer<void>();
+    _queueLock = completer.future;
+    await previous;
+    try {
+      final queue = await _readQueue();
+      queue.add({
+        'path': path,
+        'payload': payload,
+        'queued_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      await _writeQueue(queue);
+    } finally {
+      completer.complete();
+    }
+  }
+
+  Future<int> pendingSubmissionCount() async => (await _readQueue()).length;
+
+  /// Sends queued submissions in order after authentication is restored.
+  /// Each payload retains its original idempotency key, making a retry safe
+  /// when the server accepted a request but the client lost its response.
+  Future<int> syncPendingSubmissions() async {
+    if (_accessToken == null) return pendingSubmissionCount();
+    final previous = _queueLock;
+    final completer = Completer<void>();
+    _queueLock = completer.future;
+    await previous;
+    try {
+      final queue = await _readQueue();
+      var completed = 0;
+      while (completed < queue.length) {
+        final item = queue[completed];
+        try {
+          await _send(
+            'POST',
+            item['path'] as String,
+            body: Map<String, dynamic>.from(item['payload'] as Map),
+          );
+          completed++;
+        } on ApiException {
+          break;
+        }
+      }
+      if (completed > 0) {
+        await _writeQueue(queue.sublist(completed));
+      }
+      return queue.length - completed;
+    } finally {
+      completer.complete();
+    }
+  }
 
   Future<void> logout() async {
     final refresh = await _storage.read(key: 'refresh_token');
