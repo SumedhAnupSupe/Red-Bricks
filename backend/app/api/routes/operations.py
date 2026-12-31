@@ -6,6 +6,8 @@ from app.api.deps import require_admin, require_permission
 from app.db.session import get_db
 from app.models.identity import FormPermission, User
 from app.models.operations import ProductionRecord, WorkerPaymentRecord
+from app.models.photos import PhotoAsset
+from app.core.config import get_settings
 from app.schemas.operations import ProductionCreate, ProductionView, WorkerPaymentCreate, WorkerPaymentView
 from app.services.outbox import enqueue_sync_job
 
@@ -22,6 +24,7 @@ def production_matches(record: ProductionRecord, payload: ProductionCreate, user
         and record.quantity_bricks == payload.quantity_bricks
         and record.cage_count == payload.cage_count
         and record.kiln_number == payload.kiln_number
+        and record.photo_id == payload.photo_id
     )
 
 
@@ -50,6 +53,14 @@ def create_production(
         response.status_code = 200
         return existing
 
+    photo = None
+    if payload.photo_id is not None:
+        photo = db.query(PhotoAsset).filter(PhotoAsset.id == payload.photo_id).one_or_none()
+        if photo is None or photo.created_by != user.id or photo.submission_type != "production" or photo.idempotency_key != payload.idempotency_key:
+            raise HTTPException(status_code=422, detail="Photo does not belong to this production submission")
+    elif get_settings().require_employee_photos:
+        raise HTTPException(status_code=422, detail="A production photograph is required")
+
     record = ProductionRecord(
         idempotency_key=payload.idempotency_key,
         challan_number=payload.challan_number,
@@ -59,6 +70,7 @@ def create_production(
         quantity_bricks=payload.quantity_bricks,
         cage_count=payload.cage_count,
         kiln_number=payload.kiln_number,
+        photo_id=photo.id if photo else None,
         created_by=user.id,
     )
     db.add(record)
