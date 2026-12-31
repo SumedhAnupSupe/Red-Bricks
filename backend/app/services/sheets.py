@@ -121,8 +121,8 @@ class GoogleSheetsAdapter:
                 self._date(record.payment_date),
                 record.worker_name,
                 "ॲडव्हान्स" if is_advance else "आठवड्याचा पगार",
-                str(record.amount) if is_advance else "",
-                "" if is_advance else str(record.amount),
+                float(record.amount) if is_advance else "",
+                "" if is_advance else float(record.amount),
                 record.payment_info or "",
             ]
             return _PAYMENT_SHEET, row
