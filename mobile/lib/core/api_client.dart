@@ -81,8 +81,16 @@ class ApiClient {
     return response;
   }
 
-  Future<Map<String, dynamic>> me() async =>
-      await _send('GET', '/api/v1/auth/me') as Map<String, dynamic>;
+  Future<Map<String, dynamic>> me() async {
+    final profile = await _send('GET', '/api/v1/auth/me') as Map<String, dynamic>;
+    final userId = profile['id'] as String?;
+    if (userId == null || userId.isEmpty) {
+      throw const ApiException('वापरकर्ता माहिती मिळाली नाही.');
+    }
+    _userId = userId;
+    await _storage.write('user_id', userId);
+    return profile;
+  }
 
   Future<List<dynamic>> activeCustomers() async =>
       (await _send('GET', '/api/v1/customers/active')) as List<dynamic>;
