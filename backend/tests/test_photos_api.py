@@ -22,7 +22,7 @@ class FakeDriveStorage:
         return {"id": f"drive-file-{len(self.calls)}"}
 
     def download(self, file_id: str) -> bytes:
-        return b"\\xff\\xd8\\xffsynthetic-test-photo"
+        return bytes([0xff, 0xd8, 0xff]) + b"synthetic-test-photo"
 
 
 def setup_photo_client() -> tuple[TestClient, str, str, FakeDriveStorage]:
@@ -140,7 +140,7 @@ def test_photo_content_is_available_only_to_owner_or_admin() -> None:
         "/api/v1/photos",
         headers={"Authorization": f"Bearer {production_token}"},
         data={"submission_type": "production", "idempotency_key": str(uuid4())},
-        files={"file": ("test.jpg", b"\\xff\\xd8\\xffsynthetic-test-photo", "image/jpeg")},
+        files={"file": ("test.jpg", bytes([0xff, 0xd8, 0xff]) + b"synthetic-test-photo", "image/jpeg")},
     )
     assert upload.status_code == 201
     photo_id = upload.json()["id"]
@@ -155,5 +155,5 @@ def test_photo_content_is_available_only_to_owner_or_admin() -> None:
     )
     assert owner.status_code == 200
     assert owner.headers["content-type"] == "image/jpeg"
-    assert owner.content.startswith(b"\\xff\\xd8\\xff")
+    assert owner.content.startswith(bytes([0xff, 0xd8, 0xff]))
     assert denied.status_code == 403
