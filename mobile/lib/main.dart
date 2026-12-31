@@ -787,6 +787,107 @@ class _SubmissionReviewScreenState extends State<SubmissionReviewScreen> {
     }
   }
 
+  Future<void> _resolve(String id) async {
+    final reason = TextEditingController();
+    final range = TextEditingController();
+    var action = 'mark_synced';
+    var verifiedNoRemoteRow = false;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, updateDialog) => AlertDialog(
+          title: const Text('सिंक तपासणी निकाली काढा'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: action,
+                  decoration: const InputDecoration(labelText: 'निकाल'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'mark_synced',
+                      child: Text('शीटमध्ये नोंद आढळली'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'retry',
+                      child: Text('शीटमध्ये नोंद नाही — पुन्हा पाठवा'),
+                    ),
+                  ],
+                  onChanged: (value) => updateDialog(() {
+                    action = value ?? action;
+                    verifiedNoRemoteRow = false;
+                  }),
+                ),
+                if (action == 'mark_synced') ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: range,
+                    decoration: const InputDecoration(
+                      labelText: 'स्प्रेडशीट रेंज (उदा. A12:K12)',
+                    ),
+                  ),
+                ] else
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: verifiedNoRemoteRow,
+                    onChanged: (value) => updateDialog(
+                      () => verifiedNoRemoteRow = value ?? false,
+                    ),
+                    title: const Text(
+                      'मी शीट तपासली आहे; ही नोंद अस्तित्वात नाही.',
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reason,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'तपासणीचे कारण (आवश्यक)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('रद्द करा'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (reason.text.trim().length < 3 ||
+                    (action == 'mark_synced' && range.text.trim().isEmpty) ||
+                    (action == 'retry' && !verifiedNoRemoteRow)) {
+                  return;
+                }
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text('निकाल जतन करा'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (accepted == true) {
+      try {
+        await widget.api.resolveSyncJob(
+          id,
+          action: action,
+          reason: reason.text.trim(),
+          spreadsheetRow: action == 'mark_synced' ? range.text.trim() : null,
+          verifiedNoRemoteRow: verifiedNoRemoteRow,
+        );
+        await _load();
+      } on ApiException catch (e) {
+        if (mounted) setState(() => error = e.message);
+      }
+    }
+    reason.dispose();
+    range.dispose();
+  }
+
   String _statusLabel(dynamic status) => switch (status) {
     'approved' => 'मंजूर',
     'rejected' => 'नाकारीत',
@@ -956,7 +1057,13 @@ class _SyncAdminScreenState extends State<SyncAdminScreen> {
                             onPressed: () => _retry(value['id'] as String),
                             icon: const Icon(Icons.refresh),
                           )
-                        : null,
+                        : value['status'] == 'manual_review'
+                            ? IconButton(
+                                tooltip: 'तपासणी निकाली काढा',
+                                onPressed: () => _resolve(value['id'] as String),
+                                icon: const Icon(Icons.fact_check_outlined),
+                              )
+                            : null,
                   ),
                 ),
           ]),
