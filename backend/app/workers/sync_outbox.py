@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
 from app.db.session import SessionLocal
@@ -65,10 +66,10 @@ def process_one(db: Session, adapter: GoogleSheetsAdapter) -> dict:
         job.updated_at = datetime.now(timezone.utc)
         db.commit()
         return {"processed": True, "status": job.status.value, "job_id": str(job.id)}
-    except Exception as error:
-        # Unknown failures are treated as ambiguous to prevent duplicate append on retry.
+    except SQLAlchemyError as error:
+        # Database failures after a remote append are ambiguous; never retry blindly.
         job.status = SyncStatus.MANUAL_REVIEW
-        job.last_error = f"Unclassified sync error; verify the spreadsheet before retrying: {error}"[:1000]
+        job.last_error = f"Database failure during sync; verify the spreadsheet before retrying: {error}"[:1000]
         job.updated_at = datetime.now(timezone.utc)
         db.commit()
         return {"processed": True, "status": job.status.value, "job_id": str(job.id)}
