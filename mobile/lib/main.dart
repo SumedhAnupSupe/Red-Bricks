@@ -226,13 +226,185 @@ class HomeScreen extends StatelessWidget {
             const Card(child: ListTile(
               leading: Icon(Icons.admin_panel_settings_outlined),
               title: Text('प्रशासक सुविधा'),
-              subtitle: Text('कर्मचारी, ग्राहक, नोंदी आणि सिंक व्यवस्थापनासाठी प्रशासक वेब/API सुविधा उपलब्ध आहेत. मोबाइल प्रशासक स्क्रीन अद्याप तयार होत आहेत.'),
+              subtitle: Text('कर्मचारी, ग्राहक आणि स्प्रेडशीट सिंक व्यवस्थापन'),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AdminHubScreen(api: api))),
             )),
           ],
         ],
       ),
     );
   }
+}
+
+
+class AdminHubScreen extends StatelessWidget {
+  const AdminHubScreen({super.key, required this.api});
+  final ApiClient api;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('प्रशासक व्यवस्थापन')),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      _tile(context, 'कर्मचारी व्यवस्थापन', EmployeeAdminScreen(api: api)),
+      _tile(context, 'ग्राहक व्यवस्थापन', CustomerAdminScreen(api: api)),
+      _tile(context, 'स्प्रेडशीट सिंक', SyncAdminScreen(api: api)),
+    ]),
+  );
+  Widget _tile(BuildContext context, String title, Widget page) => Card(child: ListTile(
+    title: Text(title), trailing: const Icon(Icons.chevron_right),
+    onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page)),
+  ));
+}
+
+class EmployeeAdminScreen extends StatefulWidget {
+  const EmployeeAdminScreen({super.key, required this.api});
+  final ApiClient api;
+  @override
+  State<EmployeeAdminScreen> createState() => _EmployeeAdminScreenState();
+}
+class _EmployeeAdminScreenState extends State<EmployeeAdminScreen> {
+  List<dynamic> items = [];
+  bool loading = true;
+  String? error;
+  static const labels = {'production': 'उत्पादन', 'sales': 'विक्री', 'worker_payment': 'कामगार पेमेंट'};
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    try { final data = await widget.api.adminEmployees(); if (mounted) setState(() { items = data; loading = false; error = null; }); }
+    on ApiException catch (e) { if (mounted) setState(() { error = e.message; loading = false; }); }
+  }
+  Future<void> _add() async {
+    final u = TextEditingController(), n = TextEditingController(), p = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+      title: const Text('नवीन कर्मचारी'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: u, decoration: const InputDecoration(labelText: 'वापरकर्तानाव')),
+        TextField(controller: n, decoration: const InputDecoration(labelText: 'कर्मचाऱ्याचे नाव')),
+        TextField(controller: p, obscureText: true, decoration: const InputDecoration(labelText: 'तात्पुरता पासवर्ड (१२+ अक्षरे)')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('रद्द')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('जोडा'))],
+    ));
+    if (ok == true) {
+      try {
+        await widget.api.createEmployee({'username': u.text.trim(), 'display_name': n.text.trim(), 'temporary_password': p.text, 'permissions': ['production', 'sales', 'worker_payment']});
+        await _load();
+      } on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+    }
+    u.dispose(); n.dispose(); p.dispose();
+  }
+  Future<void> _active(Map<String, dynamic> item, bool value) async {
+    try { await widget.api.updateEmployee(item['id'] as String, {'is_active': value}); await _load(); }
+    on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+  }
+  Future<void> _reset(Map<String, dynamic> item) async {
+    final p = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+      title: const Text('पासवर्ड रीसेट'),
+      content: TextField(controller: p, obscureText: true, decoration: const InputDecoration(labelText: 'नवीन पासवर्ड (१६+ अक्षरे)')),
+      actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('रद्द')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('रीसेट'))],
+    ));
+    if (ok == true) {
+      try { await widget.api.resetEmployeePassword(item['id'] as String, p.text); if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('पासवर्ड रीसेट झाला.'))); }
+      on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+    }
+    p.dispose();
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('कर्मचारी')),
+    floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.person_add), label: const Text('कर्मचारी जोडा')),
+    body: loading ? const Center(child: CircularProgressIndicator()) : RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [
+      if (error != null) Text(error!),
+      for (final value in items)
+        if (value is Map<String, dynamic>)
+          Card(child: Column(children: [
+            ListTile(title: Text(value['display_name'] as String? ?? ''), subtitle: Text('@${value['username']}')),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Align(alignment: Alignment.centerLeft, child: Text('परवानग्या: ${(value['permissions'] as List<dynamic>? ?? []).map((v) => labels[v] ?? v).join(', ')}'))),
+            SwitchListTile(title: const Text('सक्रिय खाते'), value: value['is_active'] == true, onChanged: (v) => _active(value, v)),
+            Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => _reset(value), icon: const Icon(Icons.password), label: const Text('पासवर्ड रीसेट'))),
+          ])),
+    ])),
+  );
+}
+
+class CustomerAdminScreen extends StatefulWidget {
+  const CustomerAdminScreen({super.key, required this.api});
+  final ApiClient api;
+  @override
+  State<CustomerAdminScreen> createState() => _CustomerAdminScreenState();
+}
+class _CustomerAdminScreenState extends State<CustomerAdminScreen> {
+  List<dynamic> items = [];
+  bool loading = true;
+  String? error;
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    try { final data = await widget.api.adminCustomers(); if (mounted) setState(() { items = data; loading = false; error = null; }); }
+    on ApiException catch (e) { if (mounted) setState(() { error = e.message; loading = false; }); }
+  }
+  Future<void> _add() async {
+    final name = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+      title: const Text('नवीन ग्राहक'), content: TextField(controller: name, decoration: const InputDecoration(labelText: 'ग्राहकाचे नाव')),
+      actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('रद्द')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('जोडा'))],
+    ));
+    if (ok == true) {
+      try { await widget.api.createCustomer(name.text.trim()); await _load(); }
+      on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+    }
+    name.dispose();
+  }
+  Future<void> _toggle(Map<String, dynamic> item, bool value) async {
+    try { await widget.api.updateCustomer(item['id'] as String, {'is_active': value}); await _load(); }
+    on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('ग्राहक')),
+    floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.add), label: const Text('ग्राहक जोडा')),
+    body: loading ? const Center(child: CircularProgressIndicator()) : RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [
+      if (error != null) Text(error!),
+      for (final value in items)
+        if (value is Map<String, dynamic>) Card(child: SwitchListTile(title: Text(value['name'] as String? ?? ''), subtitle: Text(value['is_active'] == true ? 'सक्रिय' : 'निष्क्रिय'), value: value['is_active'] == true, onChanged: (v) => _toggle(value, v))),
+    ])),
+  );
+}
+
+class SyncAdminScreen extends StatefulWidget {
+  const SyncAdminScreen({super.key, required this.api});
+  final ApiClient api;
+  @override
+  State<SyncAdminScreen> createState() => _SyncAdminScreenState();
+}
+class _SyncAdminScreenState extends State<SyncAdminScreen> {
+  List<dynamic> items = [];
+  bool loading = true;
+  String? error;
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    try { final data = await widget.api.syncJobs(); if (mounted) setState(() { items = data; loading = false; error = null; }); }
+    on ApiException catch (e) { if (mounted) setState(() { error = e.message; loading = false; }); }
+  }
+  Future<void> _retry(String id) async {
+    try { await widget.api.retrySyncJob(id); await _load(); }
+    on ApiException catch (e) { if (mounted) setState(() => error = e.message); }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('स्प्रेडशीट सिंक')),
+    body: loading ? const Center(child: CircularProgressIndicator()) : RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [
+      const Text('Google Sheets worker अद्याप जोडलेला नाही. येथे आउटबॉक्स स्थिती पाहता व अयशस्वी नोंदी पुन्हा रांगेत ठेवता येतात.'),
+      if (error != null) Text(error!),
+      for (final value in items)
+        if (value is Map<String, dynamic>)
+          Card(child: ListTile(
+            title: Text('${value['submission_type']} • ${value['status']}'),
+            subtitle: Text('प्रयत्न: ${value['attempt_count']}${value['last_error'] == null ? '' : '\n${value['last_error']}'}'),
+            trailing: value['status'] == 'failed' ? IconButton(onPressed: () => _retry(value['id'] as String), icon: const Icon(Icons.refresh)) : null,
+          )),
+    ])),
+  );
 }
 
 abstract class SubmissionForm<T extends StatefulWidget> extends State<T> {
@@ -251,7 +423,7 @@ abstract class SubmissionForm<T extends StatefulWidget> extends State<T> {
         success = result['queued_offline'] != true;
         message = success
             ? 'नोंद यशस्वीरीत्या जतन झाली.'
-            : 'इंटरनेट उपलब्ध नाही. नोंद सुरक्षितपणे जतन केली आहे; इंटरनेट मिळाल्यावर आपोआप पाठवली जाईल.';
+            : 'इंटरनेट उपलब्ध नाही. नोंद सुरक्षितपणे जतन केली आहे; पुढील लॉगिनवेळी इंटरनेट उपलब्ध असल्यास पाठवली जाईल.';
         submissionKey = const Uuid().v4();
       });
     } on ApiException catch (e) {
