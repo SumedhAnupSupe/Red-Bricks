@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     def validate_production_secrets(self):
         if self.app_env.lower() == "production":
             secret = self.jwt_secret.get_secret_value()
-            if len(secret) < 32 or secret == "development-only-change-me":
+            if len(secret) < 32 or secret == "development-only-change-me-please-rotate":
                 raise ValueError("JWT_SECRET must be a unique secret of at least 32 characters in production")
             if not self.database_url.startswith("postgresql+psycopg://"):
                 raise ValueError("DATABASE_URL must use PostgreSQL in production")
