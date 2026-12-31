@@ -187,6 +187,32 @@ void main() {
 
 
 
+ 
+  test('manual sync reconciliation requires and sends explicit verification fields', () async {
+    final client = ApiClient(
+      storage: MemorySecureStore({'access_token': 'test-access-token'}),
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/v1/admin/sync-jobs/job-id/resolve');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['action'], 'retry');
+        expect(body['reason'], 'शीट तपासली');
+        expect(body['verified_no_remote_row'], isTrue);
+        expect(body['spreadsheet_row'], isNull);
+        return http.Response(jsonEncode({'status': 'pending'}), 200);
+      }),
+    );
+    await client.restore();
+
+    final result = await client.resolveSyncJob(
+      'job-id',
+      action: 'retry',
+      reason: 'शीट तपासली',
+      verifiedNoRemoteRow: true,
+    );
+    expect(result['status'], 'pending');
+  });
+
   test('downloadPhoto returns authenticated image bytes and content type', () async {
     final client = ApiClient(
       storage: MemorySecureStore({'access_token': 'test-access-token'}),
