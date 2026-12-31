@@ -43,3 +43,8 @@ flutter test
 - The Android platform runner has not yet been generated in this repository. Generate it with flutter create --platforms android . from this directory before building an APK, then review application ID, SDK levels, permissions and signing configuration.
 
 Do not use a production API or real business records during development until the owner approves the deployment and test workflow.
+
+
+## Continuous integration
+
+Flutter CI runs dependency resolution, Dart formatting, static analysis, widget tests, and an ephemeral Android debug APK build. The generated Android platform scaffold and APK are produced in the CI runner; they are not committed to this repository. A successful run publishes `red-bricks-debug-apk` as a 14-day GitHub Actions artifact.
