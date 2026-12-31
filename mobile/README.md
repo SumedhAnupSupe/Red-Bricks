@@ -1,0 +1,45 @@
+# Red Bricks — Flutter mobile app
+
+The employee application is being implemented in Flutter. Current screens include Marathi sign-in, permission-aware navigation and initial production, sales and worker-payment submission forms.
+
+## Requirements
+
+- Flutter stable (Dart SDK 3.5 or newer)
+- Android SDK for device builds
+
+## Run locally
+
+From this directory:
+
+~~~bash
+flutter pub get
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+~~~
+
+The default API URL points to the Android emulator host bridge. For a physical Android device, pass the development machine's LAN address and ensure the device can reach the API:
+
+~~~bash
+flutter run --dart-define=API_BASE_URL=http://192.168.1.10:8000
+~~~
+
+Replace the example address with the development machine's reachable address. Production builds must use the deployed HTTPS API URL.
+
+## Checks
+
+~~~bash
+dart format lib test
+flutter analyze
+flutter test
+~~~
+
+## Security and current limitations
+
+- Access and refresh tokens are stored with flutter_secure_storage; refresh tokens are rotated by the backend.
+- The mobile client does not contain Google credentials, database credentials or signing secrets.
+- Form permissions are enforced by the backend; the home screen also hides modules the account cannot access.
+- The initial forms currently submit directly to the API and display a success/error result.
+- Photo capture/upload, local draft persistence, offline submission queue, admin mobile screens and Android release signing are not implemented yet.
+- Date fields currently use the device's current date; editable date pickers are still to be added.
+- The Android platform runner has not yet been generated in this repository. Generate it with flutter create --platforms android . from this directory before building an APK, then review application ID, SDK levels, permissions and signing configuration.
+
+Do not use a production API or real business records during development until the owner approves the deployment and test workflow.
