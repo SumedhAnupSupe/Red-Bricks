@@ -19,6 +19,7 @@ class SaleCreate(BaseModel):
     kiln_4_inch: str | None = Field(default=None, max_length=100)
     quantity_6_inch: int = Field(default=0, ge=0)
     kiln_6_inch: str | None = Field(default=None, max_length=100)
+    photo_id: UUID | None = None
 
     @field_validator("challan_number", "vehicle_number")
     @classmethod
