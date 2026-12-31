@@ -16,6 +16,23 @@ from app.models.sales import SaleRecord
 _PRODUCTION_SHEET = "तयार मालाचे उत्पादन"
 _SALES_SHEET = "विक्री Fy - 25  26"
 _PAYMENT_SHEET = "आळेवाले पेमेंट"
+_EXPECTED_HEADERS = {
+    _PRODUCTION_SHEET: [
+        "Timestamp", "चलन नंबर", "Date", "आळेवाले", "वीट",
+        'एकूण 6" वीट संख्या ', '6" पींजरे', 'एकूण 4" वीट संख्या ',
+        '4" पींजरे', "वीट भटॄटी नंबर", "फोटो टाका",
+    ],
+    _SALES_SHEET: [
+        "Timestamp", "चलन नंबर", "Date", "गाडी नंबर", "ग्राहक ",
+        "वीट कोणत्या साईजची आहे ", '6" वीट', ' 4" वीट',
+        '6" वीट भटॄटी नंबर', ' 4" वीट भटॄटी नंबर',
+        'अजून 4" ची वीट आहे का सोबत ची ?', "फोटो टाका",
+    ],
+    _PAYMENT_SHEET: [
+        "Timestamp", "तारीख", "आळेवाले नाव", "Column 3",
+        "ॲडव्हान्स", "आठवड्याचा पगार", "पेमेंट  माहिती",
+    ],
+}
 
 
 class SheetsWriteError(RuntimeError):
@@ -114,6 +131,25 @@ class GoogleSheetsAdapter:
 
     def append(self, sheet_name: str, row: list[Any]) -> str:
         try:
+            expected = _EXPECTED_HEADERS.get(sheet_name)
+            if expected is None:
+                raise SheetsWriteError("Unrecognized response tab", definite=True)
+            header_result = (
+                self._service.spreadsheets()
+                .values()
+                .get(
+                    spreadsheetId=self._spreadsheet_id,
+                    range=f"'{sheet_name}'!1:1",
+                    majorDimension="ROWS",
+                )
+                .execute(num_retries=0)
+            )
+            actual = header_result.get("values", [[]])[0]
+            if actual[:len(expected)] != expected:
+                raise SheetsWriteError(
+                    f"Header mismatch in '{sheet_name}'; refusing to write",
+                    definite=True,
+                )
             result = (
                 self._service.spreadsheets()
                 .values()
