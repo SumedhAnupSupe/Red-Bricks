@@ -50,12 +50,14 @@
 - Hardened malformed offline-queue handling to fail closed rather than overwrite unreadable queued data; updated the Marathi retry message to describe the actual next-session retry trigger.
 - Added admin review decisions for production, sales and worker-payment submissions. Each approve/reject decision requires a reason, updates review metadata, and writes an audit row with before/after review state and actor. Added admin-only audit-history API and Marathi mobile review controls/history dialog.
 - Added admin correction APIs for all three submission types with allowlisted fields, full schema revalidation, reason-required before/after audit snapshots, review reset to pending and outbox re-queue.
-- Added a mobile manual-sync reconciliation flow and request test. The latest Flutter and backend CI runs for these newest changes are in progress/pending; they are not yet claimed as passing.
+- Added a mobile manual-sync reconciliation flow and request test.
+- Added an employee dashboard offline-queue status card with a per-account pending count, a manual sync action, and a refresh when returning from a form; added widget coverage for the count and cross-account isolation.
+- Added a protected, manually dispatched signed-release APK workflow. It requires an HTTPS API URL and four Android signing secrets; it never falls back to a debug key.
 
 ## Verification
 
-- Backend CI run 52923362280: **success** — Ruff lint passed, all Alembic migrations upgraded a clean PostgreSQL 16 service database, and pytest reported **50 passed** (including Vercel entrypoint, correction, fake Drive upload/download, Sheets worker, manual reconciliation and internal worker authentication tests). The subsequent RAW Sheets append/payment numeric mapping change is awaiting a new backend CI run.
-- Flutter CI run 52923203937: **success** — formatting, analysis, widget tests, Android scaffold generation and debug APK build passed; artifact `red-bricks-debug-apk` was uploaded. The newer manual reconciliation UI/API test run is still running; its APK has not yet been verified.
+- Backend CI run 52923868141: **success** — Ruff lint passed, all Alembic migrations upgraded a clean PostgreSQL 16 service database, and pytest passed after the Sheets RAW-value and numeric payment mapping hardening.
+- Flutter CI run 52923989598: **success** — formatting, analysis, widget tests, Android scaffold generation, debug APK build and artifact upload passed. Artifact `red-bricks-debug-apk` (81,562,601 bytes) was uploaded and expires 2027-01-14. The subsequent dashboard queue-status change has a new CI run in progress.
 - Earlier isolated health endpoint test: **1 passed** (before M2 dependencies/routes were added).
 - M2 and M3 tests: committed; backend CI run 52913863722 passed lint and the full pytest suite.
 - Backend CI run 52913863722 passed (lint and full pytest suite). Flutter CI run 52915321823 passed formatting, analysis, widget tests, Android scaffold generation and debug APK build; artifact `red-bricks-debug-apk` (77,278,458 bytes) was uploaded. Run 52916829491 passed the offline-queue hardening commit `0c2d594`. Flutter CI run 52917535260 passed the employee permission and read-only submission-review changes and uploaded artifact `red-bricks-debug-apk` (77,298,672 bytes; expires 2027-01-14). The subsequent audited-review workflow changes are awaiting CI.
@@ -63,6 +65,10 @@
 - Flutter/Dart: not installed in the execution environment; source/tests are verified through GitHub Actions. CI run 52915321823 passed and uploaded the debug APK artifact. Later changes are not yet covered by a completed CI run.
 - PostgreSQL migrations: not run against a real PostgreSQL instance.
 - Google Sheets/Drive and Vercel: no live access configured; no live integration or deployment attempted.
+
+## Release workflow
+
+`.github/workflows/android-release.yml` now provides a manual signed-APK build. It requires `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` as GitHub Actions secrets, plus an HTTPS `API_BASE_URL` workflow input. No signing key is stored in the repository and no signed APK has been generated.
 
 ## Owner inputs needed
 
