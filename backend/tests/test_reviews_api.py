@@ -127,3 +127,96 @@ def test_review_requires_reason_and_valid_submission_type() -> None:
     )
     assert invalid_reason.status_code == 422
     assert invalid_type.status_code == 404
+
+
+def test_admin_correction_validates_resets_review_and_audits_full_record() -> None:
+    client, admin_token, employee_token = setup_review_client()
+    submitted = client.post(
+        "/api/v1/production",
+        headers={"Authorization": f"Bearer {employee_token}"},
+        json={
+            "idempotency_key": str(uuid4()),
+            "challan_number": "CORRECT-001",
+            "production_date": "2026-12-31",
+            "worker_name": "गणेश",
+            "brick_size": "4_inch",
+            "quantity_bricks": 2000,
+            "cage_count": 4,
+            "kiln_number": "भट्टी-१",
+        },
+    )
+    assert submitted.status_code == 201
+    submission_id = submitted.json()["id"]
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    approved = client.patch(
+        f"/api/v1/admin/reviews/production/{submission_id}",
+        headers=headers,
+        json={"status": "approved", "reason": "मूळ नोंद तपासली."},
+    )
+    assert approved.status_code == 200
+
+    corrected = client.patch(
+        f"/api/v1/admin/corrections/production/{submission_id}",
+        headers=headers,
+        json={
+            "changes": {"quantity_bricks": 2500, "cage_count": 5},
+            "reason": "नोंदवहीशी तुलना करून प्रमाण दुरुस्त केले.",
+        },
+    )
+    assert corrected.status_code == 200
+    assert corrected.json()["record"]["quantity_bricks"] == 2500
+    assert corrected.json()["record"]["cage_count"] == 5
+    assert corrected.json()["record"]["review_status"] == "pending"
+    assert corrected.json()["record"]["reviewed_by"] is None
+
+    history = client.get(
+        f"/api/v1/admin/reviews/production/{submission_id}/history", headers=headers
+    )
+    assert history.status_code == 200
+    assert [entry["action"] for entry in history.json()] == ["review_approved", "correct"]
+    assert history.json()[1]["before_state"]["quantity_bricks"] == 2000
+    assert history.json()[1]["after_state"]["quantity_bricks"] == 2500
+    assert history.json()[1]["before_state"]["review_status"] == "approved"
+    assert history.json()[1]["after_state"]["review_status"] == "pending"
+
+
+def test_correction_rejects_unknown_fields_and_invalid_values() -> None:
+    client, admin_token, employee_token = setup_review_client()
+    submitted = client.post(
+        "/api/v1/production",
+        headers={"Authorization": f"Bearer {employee_token}"},
+        json={
+            "idempotency_key": str(uuid4()),
+            "challan_number": "CORRECT-002",
+            "production_date": "2026-12-31",
+            "worker_name": "गणेश",
+            "brick_size": "4_inch",
+            "quantity_bricks": 2000,
+            "cage_count": 4,
+            "kiln_number": "भट्टी-१",
+        },
+    )
+    submission_id = submitted.json()["id"]
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    unknown = client.patch(
+        f"/api/v1/admin/corrections/production/{submission_id}",
+        headers=headers,
+        json={"changes": {"created_by": str(uuid4())}, "reason": "चुकीची माहिती दुरुस्त करा"},
+    )
+    invalid = client.patch(
+        f"/api/v1/admin/corrections/production/{submission_id}",
+        headers=headers,
+        json={"changes": {"quantity_bricks": -5}, "reason": "प्रमाण दुरुस्त करा"},
+    )
+    assert unknown.status_code == 422
+    assert invalid.status_code == 422
+
+
+def test_employee_cannot_correct_submission() -> None:
+    client, _, employee_token = setup_review_client()
+    response = client.patch(
+        f"/api/v1/admin/corrections/production/{uuid4()}",
+        headers={"Authorization": f"Bearer {employee_token}"},
+        json={"changes": {"quantity_bricks": 100}, "reason": "नोंद दुरुस्त करा"},
+    )
+    assert response.status_code == 403
