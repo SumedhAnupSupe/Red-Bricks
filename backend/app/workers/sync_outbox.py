@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
-from app.db.session import SessionLocal
+from app.db.session import get_session_factory
 from app.models.outbox import SpreadsheetOutbox, SyncStatus
 from app.services.sheets import GoogleSheetsAdapter, SheetsWriteError
 
@@ -84,7 +84,7 @@ def process_one(db: Session, adapter: GoogleSheetsAdapter) -> dict:
 
 def run_once() -> dict:
     adapter = build_adapter()
-    with SessionLocal() as db:
+    with get_session_factory()() as db:
         return process_one(db, adapter)
 
 
