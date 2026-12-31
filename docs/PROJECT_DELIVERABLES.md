@@ -9,7 +9,9 @@
 > **Photographs:** Google Drive  
 > **UI language:** Marathi  
 > **Distribution:** Signed Android APK  
-> **Status:** Active implementation on `feat/m1-foundation`; see `docs/engineering-status.md` for evidence and verification gates.
+> **Status:** Active implementation on `feat/m1-foundation`; see `docs/engineering-status.md` for verified implementation and CI evidence.
+
+**Current implementation snapshot:** Authentication and flexible permissions, three employee forms, admin employee/customer/rate management, audited record review/corrections, offline JSON submission queue, camera/gallery photo upload, PostgreSQL outbox, Google Drive and Google Sheets adapters, and a scheduled one-job sync worker are implemented. Live Google credentials, approved test resources, Vercel deployment, device QA and signed release packaging remain outstanding.
 
 ---
 
@@ -55,8 +57,8 @@ The first release includes:
 5. Google Drive stores photographs. Store the Drive file ID and the appropriate link/reference in application data and the mapped spreadsheet field.
 6. Vercel functions are stateless. Do not depend on local disk persistence, an always-running worker or an in-process background task.
 7. Use durable synchronization state and idempotent retry logic so a Sheets failure is visible and recoverable.
-8. Respect Vercel request-size and execution limits. Compress images on-device and prefer a resumable/direct-to-Drive upload flow rather than routing large image bodies through a serverless function.
-9. Do not make the entire Drive folder public just to enable WhatsApp sharing. Use an authorized file-sharing approach and the Android native share sheet.
+8. Respect Vercel request-size and execution limits. The current app compresses images on-device and caps them at 3 MB; FastAPI streams them to Drive using the Drive API resumable upload interface. Larger files require a future direct-upload flow.
+9. Do not make the entire Drive folder public just to enable sharing. Admin photo preview/open and native Android share-sheet integration remain release deliverables.
 10. Treat the existing workbook as production data: integration tests must use a copy first.
 
 ## 3. Users, roles and permissions
@@ -220,11 +222,13 @@ The business must approve the rounding rule before totals are used in reporting 
 
 ### G. Photograph and Google Drive integration
 
-**Deliverables**
+**Implemented foundation:** Camera/gallery selection, on-device JPEG compression, 3 MB validation, authenticated multipart upload, idempotent Drive upload API and PostgreSQL photo metadata are implemented. The Google Drive adapter is tested with a fake provider; live Drive access is not configured.
+
+**Remaining deliverables**
 - Google Drive integration and designated application folder.
 - File naming convention based on submission ID and form type; avoid sensitive customer details in filenames.
 - Client-side compression and file-type/size validation.
-- Resumable/direct upload design suitable for Vercel request limits.
+- Current server-side resumable upload is limited to compressed images under 3 MB; a direct-upload flow is optional future hardening.
 - Drive file ID and metadata stored in PostgreSQL.
 - Photo reference written to the mapped spreadsheet column.
 - Admin photo preview/open action.
@@ -240,14 +244,16 @@ The business must approve the rounding rule before totals are used in reporting 
 
 ### H. Google Sheets integration and reliability
 
-**Deliverables**
+**Implemented foundation:** Exact response-tab mapping, header preflight, Google Sheets append adapter, secret-protected one-job worker endpoint, scheduled GitHub Actions trigger, durable outbox and `manual_review` safety state are implemented and covered by fake-provider tests. Live spreadsheet writes have not been enabled.
+
+**Remaining deliverables**
 - Server-side Google API authentication using an approved service-account or OAuth model.
 - Configuration for the existing spreadsheet ID and exact tab names.
 - Explicit field-to-column mappings for all three response tabs.
 - Append operation for new entries.
-- Controlled row-update operation for admin corrections, using a stored row reference and verifying the target record.
+- Owner-approved correction strategy. Until approved, records with an existing spreadsheet row are blocked for manual reconciliation; the worker never overwrites or blindly appends a corrected duplicate.
 - Durable sync states such as pending, synced and failed.
-- Idempotency key/unique submission ID to prevent duplicate rows.
+- Idempotency key/unique submission ID in PostgreSQL; ambiguous remote append outcomes are moved to manual review rather than blindly retried.
 - Safe retry/reconciliation operation.
 - Admin visibility into synchronization failures.
 - Integration tests against a copy of the workbook.
@@ -256,12 +262,12 @@ The business must approve the rounding rule before totals are used in reporting 
 - Entries appear in the correct existing response tabs.
 - Headers, column order, formulas and summary tabs remain unchanged.
 - Retrying does not create duplicate rows.
-- A Sheets outage does not silently lose a submission.
-- A record is not marked fully synced until the Sheets write is confirmed.
-- Admin corrections update the intended row and create an audit entry.
+- A Sheets outage does not silently lose a submission; failures remain visible in the outbox.
+- A record is not marked fully synced until the Sheets write is confirmed and a returned range is stored.
+- Corrections to already-synced rows are blocked until an owner-approved reconciliation strategy exists.
 - Normal submissions never clear or rewrite an entire worksheet.
 
-**Reliability note:** Use a transactional outbox or equivalent durable PostgreSQL sync queue. Since Vercel functions are stateless, do not depend on an in-process background task continuing after a response. The first release needs a deterministic, tested retry/reconciliation mechanism. A scheduled trigger or separate worker can be introduced if supported by the selected hosting plan and deployment design.
+**Reliability note:** A transactional PostgreSQL outbox and secret-protected one-job worker endpoint are implemented. A GitHub Actions schedule triggers the endpoint every five minutes once its repository secrets and the Vercel environment are configured. Only definitive API rejections can be retried; ambiguous writes and corrections to existing rows require admin reconciliation. No live spreadsheet ID or credentials are configured.
 
 ### I. Admin mobile experience
 
@@ -446,9 +452,9 @@ Exact schemas will be finalized after the live form and spreadsheet mapping is v
 | Production | POST /api/v1/production, GET /api/v1/admin/production |
 | Sales | POST /api/v1/sales, GET /api/v1/admin/sales |
 | Worker payments | POST /api/v1/worker-payments, GET /api/v1/admin/worker-payments |
-| Photos | Upload-session creation/finalization and authorized photo retrieval |
+| Photos | POST /api/v1/photos (authenticated multipart upload) |
 | Admin records | Record detail, correction and audit-history endpoints |
-| Synchronization | Admin sync-status and controlled retry/reconciliation endpoints |
+| Synchronization | GET /api/v1/admin/sync-jobs, retry/resolve endpoints and secret-protected POST /api/v1/internal/sync/run |
 | Health | GET /health |
 
 All admin endpoints require admin authorization. Employee submission endpoints require the matching form permission.
@@ -466,7 +472,7 @@ These items must not be guessed:
 5. Google account type and approved Drive upload ownership/authentication model (service account, shared drive or OAuth).
 6. Whether the sales form should display rates and calculated amounts, or store rates only for future reporting.
 7. Business-approved rounding rule for fractional quantities and currency.
-8. Whether admin corrections update the original response row, append a correction record, or both. Default proposal: update the mapped row and preserve an audit record.
+8. Whether admin corrections update the original response row, append a correction record, or both. Until approved, existing synced rows are not changed and are moved to manual review.
 9. Supported Android versions and employee devices.
 10. Whether employees need submission history or only form submission.
 
@@ -483,7 +489,7 @@ Defer unless separately approved:
 - Payment gateway or online collections.
 - Customer-facing login/app.
 - iOS release.
-- Offline-first entry and automatic background sync.
+- Full offline-first drafts and photo uploads; submitted JSON records are queued durably, while photo upload requires connectivity.
 - WhatsApp Business API automation or automatic messaging.
 - Migration of historical Google Forms data into PostgreSQL.
 - Replacing the existing Google Sheets reporting process.
@@ -542,12 +548,12 @@ The first release establishes reliable data capture and administration. Sales ov
 
 ## 12. Immediate next actions
 
-1. Verify the repository and treat this document as the planning baseline.
-2. Verify live forms and workbook mapping; prepare a safe test copy.
-3. Record exact field schemas, dropdown values, conditional rules and photo handling.
-4. Confirm Google Cloud project, Sheets API and Drive API access model.
-5. Create backend and Flutter scaffolds.
-6. Implement database migrations and authentication before operational forms.
-7. Integrate one form end-to-end against the test workbook before implementing the other two.
+1. Obtain an owner-approved copy of the current workbook and a dedicated Drive test folder.
+2. Configure Google service-account credentials, spreadsheet ID, Drive folder ID and worker secret securely in Vercel; configure matching GitHub repository secrets for the scheduled worker.
+3. Validate uploads and all three Sheets tab mappings against those test resources; do not use the uploaded source XLSX as a write destination.
+4. Confirm the correction reconciliation policy and test manual-review resolution.
+5. Complete admin photo preview/native share-sheet support and real-device QA.
+6. Configure the Vercel project and managed PostgreSQL, apply migrations, and verify backups/restore.
+7. Create a signed release APK only after production configuration and acceptance checks are approved.
 
-**Planning status:** This document defines intended scope and acceptance criteria. It does not claim that any feature has already been implemented or deployed.
+**Planning status:** This document defines intended scope and acceptance criteria. The implementation snapshot above is backed by the engineering status and CI records, but no production deployment or live Google integration is claimed.
