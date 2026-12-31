@@ -58,10 +58,10 @@ class ApiClient {
 
   Future<void> saveTokens(Map<String, dynamic> data) async {
     _accessToken = data['access_token'] as String;
-    await _storage.write('access_token', value: _accessToken);
+    await _storage.write('access_token', _accessToken);
     await _storage.write(
       key: 'refresh_token',
-      value: data['refresh_token'] as String,
+      data['refresh_token'] as String,
     );
   }
 
@@ -146,7 +146,7 @@ class ApiClient {
     if (queue.isEmpty) {
       await _storage.delete(_pendingQueueKey);
     } else {
-      await _storage.write(_pendingQueueKey, value: jsonEncode(queue));
+      await _storage.write(_pendingQueueKey, jsonEncode(queue));
     }
   }
 
