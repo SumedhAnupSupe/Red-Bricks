@@ -3,8 +3,6 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
-from google.auth.exceptions import GoogleAuthError
-from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
