@@ -187,6 +187,13 @@ class ApiClient {
   Future<Map<String, dynamic>> updateCustomer(String id, Map<String, dynamic> payload) async =>
       await _send('PATCH', '/api/v1/admin/customers/$id', body: payload) as Map<String, dynamic>;
 
+
+  Future<List<dynamic>> customerRates(String id) async =>
+      await _send('GET', '/api/v1/admin/customers/$id/rates') as List<dynamic>;
+
+  Future<Map<String, dynamic>> createCustomerRate(String id, Map<String, dynamic> payload) async =>
+      await _send('POST', '/api/v1/admin/customers/$id/rates', body: payload) as Map<String, dynamic>;
+
   Future<List<dynamic>> syncJobs() async =>
       await _send('GET', '/api/v1/admin/sync-jobs?limit=100') as List<dynamic>;
 
