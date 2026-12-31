@@ -178,38 +178,137 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 }
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.api, required this.user, required this.onSignOut});
   final ApiClient api;
   final Map<String, dynamic> user;
   final Future<void> Function() onSignOut;
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int pendingCount = 0;
+  bool queueLoading = true;
+  bool syncing = false;
+  String? queueError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPendingCount();
+  }
+
+  Future<void> _loadPendingCount() async {
+    try {
+      final count = await widget.api.pendingSubmissionCountForCurrentUser();
+      if (!mounted) return;
+      setState(() {
+        pendingCount = count;
+        queueLoading = false;
+        queueError = null;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        queueLoading = false;
+        queueError = error.message;
+      });
+    }
+  }
+
+  Future<void> _syncPending() async {
+    setState(() {
+      syncing = true;
+      queueError = null;
+    });
+    try {
+      final remaining = await widget.api.syncPendingSubmissions();
+      if (!mounted) return;
+      setState(() {
+        pendingCount = remaining;
+        queueLoading = false;
+        queueError = remaining == 0
+            ? null
+            : 'काही नोंदी अजून पाठवता आल्या नाहीत. इंटरनेट तपासून पुन्हा प्रयत्न करा.';
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => queueError = error.message);
+    } finally {
+      if (mounted) setState(() => syncing = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final permissions = (user['permissions'] as List<dynamic>? ?? []).cast<String>();
-    final isAdmin = user['is_admin'] == true;
+    final permissions = (widget.user['permissions'] as List<dynamic>? ?? []).cast<String>();
+    final isAdmin = widget.user['is_admin'] == true;
     final modules = <({String title, String subtitle, IconData icon, Widget screen})>[];
     if (isAdmin || permissions.contains('production')) {
-      modules.add((title: 'तयार मालाचे उत्पादन', subtitle: 'उत्पादन नोंदवा', icon: Icons.factory_outlined, screen: ProductionForm(api: api)));
+      modules.add((title: 'तयार मालाचे उत्पादन', subtitle: 'उत्पादन नोंदवा', icon: Icons.factory_outlined, screen: ProductionForm(api: widget.api)));
     }
     if (isAdmin || permissions.contains('sales')) {
-      modules.add((title: 'विक्री', subtitle: 'विक्रीची नोंद करा', icon: Icons.local_shipping_outlined, screen: SalesForm(api: api)));
+      modules.add((title: 'विक्री', subtitle: 'विक्रीची नोंद करा', icon: Icons.local_shipping_outlined, screen: SalesForm(api: widget.api)));
     }
     if (isAdmin || permissions.contains('worker_payment')) {
-      modules.add((title: 'आळेवाले पेमेंट', subtitle: 'कामगार पेमेंट नोंदवा', icon: Icons.payments_outlined, screen: PaymentForm(api: api)));
+      modules.add((title: 'आळेवाले पेमेंट', subtitle: 'कामगार पेमेंट नोंदवा', icon: Icons.payments_outlined, screen: PaymentForm(api: widget.api)));
     }
     return Scaffold(
       appBar: AppBar(
         title: const Text('रेड ब्रिक्स'),
-        actions: [IconButton(tooltip: 'लॉगआउट', onPressed: onSignOut, icon: const Icon(Icons.logout))],
+        actions: [IconButton(tooltip: 'लॉगआउट', onPressed: widget.onSignOut, icon: const Icon(Icons.logout))],
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text('नमस्कार, ${user['display_name'] ?? user['username']}', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+          Text('नमस्कार, ${widget.user['display_name'] ?? widget.user['username']}', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
           const SizedBox(height: 5),
           Text(isAdmin ? 'प्रशासक खाते' : 'कर्मचारी खाते', style: TextStyle(color: Theme.of(context).colorScheme.secondary)),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Icon(pendingCount > 0 ? Icons.cloud_upload_outlined : Icons.cloud_done_outlined),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        queueLoading
+                            ? 'प्रलंबित नोंदी तपासत आहे...'
+                            : pendingCount > 0
+                                ? 'प्रलंबित नोंदी: $pendingCount'
+                                : 'सर्व नोंदी सिंक झाल्या आहेत',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    if (syncing || queueLoading)
+                      const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                  ]),
+                  if (queueError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(queueError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  ],
+                  if (pendingCount > 0) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        onPressed: syncing || queueLoading ? null : _syncPending,
+                        icon: const Icon(Icons.sync),
+                        label: const Text('आता सिंक करा'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           const Text('काम निवडा', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
           if (modules.isEmpty)
@@ -232,7 +331,7 @@ class HomeScreen extends StatelessWidget {
               leading: const Icon(Icons.admin_panel_settings_outlined),
               title: const Text('प्रशासक सुविधा'),
               subtitle: const Text('कर्मचारी, ग्राहक आणि स्प्रेडशीट सिंक व्यवस्थापन'),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AdminHubScreen(api: api))),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AdminHubScreen(api: widget.api))),
             )),
           ],
         ],
@@ -240,7 +339,6 @@ class HomeScreen extends StatelessWidget {
     );
   }
 }
-
 
 class AdminHubScreen extends StatelessWidget {
   const AdminHubScreen({super.key, required this.api});
