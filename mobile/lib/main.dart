@@ -27,6 +27,7 @@ class _RedBricksAppState extends State<RedBricksApp> {
     await api.restore();
     try {
       user = await api.me();
+      await api.syncPendingSubmissions();
     } catch (_) {
       await api.clearSession();
     }
@@ -100,6 +101,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await widget.api.login(username.text.trim(), password.text);
       final profile = await widget.api.me();
+      await widget.api.syncPendingSubmissions();
       widget.onSignedIn(profile);
     } on ApiException catch (e) {
       setState(() => error = e.statusCode == 401
@@ -244,10 +246,12 @@ abstract class SubmissionForm<T extends StatefulWidget> extends State<T> {
   Future<void> send(Future<Map<String, dynamic>> Function() action) async {
     setState(() { busy = true; message = null; success = false; });
     try {
-      await action();
+      final result = await action();
       setState(() {
-        success = true;
-        message = 'नोंद यशस्वीरीत्या जतन झाली.';
+        success = result['queued_offline'] != true;
+        message = success
+            ? 'नोंद यशस्वीरीत्या जतन झाली.'
+            : 'इंटरनेट उपलब्ध नाही. नोंद सुरक्षितपणे जतन केली आहे; इंटरनेट मिळाल्यावर आपोआप पाठवली जाईल.';
         submissionKey = const Uuid().v4();
       });
     } on ApiException catch (e) {
