@@ -1,7 +1,7 @@
 name: red_bricks
 description: Red Bricks internal operations application.
 publish_to: "none"
-version: 0.2.0+2
+version: 0.4.0+4
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -18,6 +18,7 @@ dependencies:
   http_parser: ^4.1.2
   share_plus: ^10.1.4
   cross_file: ^0.3.4+2
+  google_sign_in: ^7.2.0
 
 dev_dependencies:
   flutter_test:

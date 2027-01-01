@@ -18,8 +18,8 @@ def main() -> int:
     username = os.environ.get("ADMIN_USERNAME", "").strip()
     display_name = os.environ.get("ADMIN_DISPLAY_NAME", "").strip()
     password = os.environ.get("ADMIN_PASSWORD", "")
-    if not username or not display_name or len(password) < 16:
-        print("Set ADMIN_USERNAME, ADMIN_DISPLAY_NAME and ADMIN_PASSWORD (at least 16 characters).", file=sys.stderr)
+    if not username or not display_name or len(password) < 4:
+        print("Set ADMIN_USERNAME, ADMIN_DISPLAY_NAME and ADMIN_PASSWORD (at least 4 characters).", file=sys.stderr)
         return 2
 
     with Session(get_engine()) as db:

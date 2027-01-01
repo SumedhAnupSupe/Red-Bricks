@@ -35,7 +35,7 @@ class RefreshRequest(BaseModel):
 class CreateEmployeeRequest(BaseModel):
     username: str = Field(min_length=3, max_length=80, pattern=r"^[a-zA-Z0-9._-]+$")
     display_name: str = Field(min_length=1, max_length=120)
-    temporary_password: str = Field(min_length=12, max_length=128)
+    temporary_password: str = Field(min_length=4, max_length=128)
     permissions: list[FormPermission] = Field(default_factory=list)
 
 
@@ -46,4 +46,12 @@ class UpdateEmployeeRequest(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    temporary_password: str = Field(min_length=16, max_length=128)
+    temporary_password: str = Field(min_length=4, max_length=128)
+
+
+class GoogleLoginRequest(BaseModel):
+    id_token: str = Field(min_length=20, max_length=16384)
+
+
+class GoogleLinkRequest(GoogleLoginRequest):
+    password: str = Field(min_length=1, max_length=128)

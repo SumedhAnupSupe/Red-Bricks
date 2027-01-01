@@ -1,14 +1,14 @@
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from pydantic import SecretStr
 
+from app.api.routes import internal_sync
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
-from app.api.routes import internal_sync
 
 
 def setup_internal_sync_client(monkeypatch, secret: str | None):

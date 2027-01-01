@@ -1,17 +1,26 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
+from unittest.mock import Mock
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.security import hash_password
 from app.db.base import Base
+from app.models.customer import BrickSize, Customer
 from app.models.identity import User
-from app.models.operations import ProductionBrickSize, ProductionRecord, WorkerPaymentRecord, WorkerPaymentType
+from app.models.operations import (
+    ProductionBrickSize,
+    ProductionRecord,
+    WorkerPaymentRecord,
+    WorkerPaymentType,
+)
 from app.models.outbox import SpreadsheetOutbox, SyncStatus
-from app.services.sheets import GoogleSheetsAdapter, SheetsWriteError, _EXPECTED_HEADERS
+from app.models.sales import SaleRecord
+from app.services.sheets import _EXPECTED_HEADERS, GoogleSheetsAdapter, SheetsWriteError
 from app.workers.sync_outbox import process_one
 
 
@@ -204,3 +213,49 @@ def test_google_sheets_adapter_refuses_header_mismatch_without_writing() -> None
     except SheetsWriteError as error:
         assert error.definite is True
     assert service.append_calls == []
+
+
+def test_live_copy_sales_mapping_preserves_unused_second_photo_column() -> None:
+    adapter = object.__new__(GoogleSheetsAdapter)
+    adapter._layout = "live_copy"
+    sale = SaleRecord(
+        created_at=datetime(2026, 12, 31, tzinfo=UTC),
+        challan_number="TEST-1", sale_date=date(2026, 12, 31),
+        vehicle_number="TEST-TRUCK", customer_id=uuid4(),
+        brick_size=BrickSize.FOUR_INCH, quantity_4_inch=1000,
+        quantity_6_inch=0, kiln_4_inch="TEST-KILN",
+    )
+    db = Mock()
+    db.get.side_effect = [sale, Customer(name="Test customer")]
+    name, row = adapter.row_for_submission(
+        db, SpreadsheetOutbox(submission_type="sales", submission_id=uuid4())
+    )
+    assert name == "विक्री Fy - 25 : 26"
+    assert row[3] == "TEST-TRUCK"
+    assert len(row) == 13
+    assert row[11:] == ["", ""]
+    expected = adapter.expected_headers()[name]
+    assert expected[3] == "Truck no"
+    assert expected[11:] == ["फोटो टाका", "फोटो टाका"]
+    service = FakeSheetsService(expected)
+    adapter._service = service
+    adapter._spreadsheet_id = "separate-test-copy"
+    adapter.append(name, row)
+    assert service.append_calls[0]["body"]["values"] == [row]
+    assert service.append_calls[0]["spreadsheetId"] == "separate-test-copy"
+
+
+def test_live_copy_refuses_legacy_header_and_extra_columns() -> None:
+    adapter = object.__new__(GoogleSheetsAdapter)
+    adapter._layout = "live_copy"
+    adapter._spreadsheet_id = "separate-test-copy"
+    name = "विक्री Fy - 25 : 26"
+    expected = adapter.expected_headers()[name]
+    legacy_vehicle = list(expected)
+    legacy_vehicle[3] = "गाडी नंबर"
+    for headers in (legacy_vehicle, expected[:-1], [*expected, "unexpected"]):
+        service = FakeSheetsService(headers)
+        adapter._service = service
+        with pytest.raises(SheetsWriteError, match="Header mismatch"):
+            adapter.append(name, [""] * 13)
+        assert service.append_calls == []

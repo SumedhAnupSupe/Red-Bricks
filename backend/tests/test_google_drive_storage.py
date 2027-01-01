@@ -1,6 +1,6 @@
 import json
 
-from app.services import photo_storage
+from app.services import google_credentials, photo_storage
 
 
 class FakeRequest:
@@ -47,7 +47,7 @@ class FakeDriveService:
 def make_storage(monkeypatch, matches: list[dict]):
     service = FakeDriveService(matches)
     monkeypatch.setattr(
-        photo_storage.service_account.Credentials,
+        google_credentials.service_account.Credentials,
         "from_service_account_info",
         lambda info, scopes: object(),
     )

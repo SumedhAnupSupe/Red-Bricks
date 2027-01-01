@@ -2,15 +2,15 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from app.api.routes.auth import router as auth_router
+from app.api.routes.corrections import router as corrections_router
 from app.api.routes.customers import router as customers_router
 from app.api.routes.employees import router as employees_router
+from app.api.routes.internal_sync import router as internal_sync_router
 from app.api.routes.operations import router as operations_router
+from app.api.routes.photos import router as photos_router
+from app.api.routes.reviews import router as reviews_router
 from app.api.routes.sales import router as sales_router
 from app.api.routes.sync import router as sync_router
-from app.api.routes.reviews import router as reviews_router
-from app.api.routes.corrections import router as corrections_router
-from app.api.routes.photos import router as photos_router
-from app.api.routes.internal_sync import router as internal_sync_router
 
 
 class HealthResponse(BaseModel):

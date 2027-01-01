@@ -23,3 +23,11 @@ def applicable_rate(
         .order_by(CustomerRate.effective_from.desc())
         .first()
     )
+
+
+def applicable_site_rate(db: Session, site_id: UUID, brick_size: BrickSize, sale_date: date):
+    from app.models.customer import SiteRate
+    return db.query(SiteRate).filter(
+        SiteRate.site_id == site_id, SiteRate.brick_size == brick_size,
+        SiteRate.effective_from <= sale_date,
+    ).order_by(SiteRate.effective_from.desc()).first()

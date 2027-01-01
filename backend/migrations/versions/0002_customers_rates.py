@@ -1,7 +1,7 @@
 """Add customers and effective-dated customer rates."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0002_customers_rates"
 down_revision = "0001_identity"

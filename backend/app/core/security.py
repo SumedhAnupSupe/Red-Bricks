@@ -1,6 +1,6 @@
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import jwt
@@ -22,12 +22,13 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def create_access_token(user_id: UUID, token_version: int = 0) -> tuple[str, int]:
+def create_access_token(user_id: UUID, token_version: int = 0, *, session_expires_at: datetime | None = None) -> tuple[str, int]:
     settings = get_settings()
     expires = timedelta(minutes=settings.access_token_minutes)
-    now = datetime.now(timezone.utc)
-    token = jwt.encode({"sub": str(user_id), "iss": settings.jwt_issuer, "iat": now, "exp": now + expires, "type": "access", "ver": token_version}, settings.jwt_secret.get_secret_value(), algorithm="HS256")
-    return token, int(expires.total_seconds())
+    now = datetime.now(UTC)
+    deadline = min(now + expires, session_expires_at) if session_expires_at else now + expires
+    token = jwt.encode({"sub": str(user_id), "iss": settings.jwt_issuer, "iat": now, "exp": deadline, "type": "access", "ver": token_version}, settings.jwt_secret.get_secret_value(), algorithm="HS256")
+    return token, max(0, int((deadline - now).total_seconds()))
 
 
 def decode_access_token(token: str) -> tuple[UUID, int]:

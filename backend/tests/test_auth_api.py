@@ -67,6 +67,44 @@ def test_deactivated_employee_cannot_login() -> None:
     assert login_denied.status_code == 401
 
 
+def test_permission_updates_preserve_retained_grants_and_apply_immediately() -> None:
+    client = build_client()
+    admin_token = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin", "password": "admin-test-password-123"},
+    ).json()["access_token"]
+    employee_token = client.post(
+        "/api/v1/auth/login",
+        json={"username": "employee", "password": "employee-test-password-123"},
+    ).json()["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    employee_headers = {"Authorization": f"Bearer {employee_token}"}
+    employee = client.get("/api/v1/auth/me", headers=employee_headers).json()
+    for permissions in (
+        ["production", "sales", "worker_payment"],
+        ["production", "sales", "worker_payment"],
+        ["production", "worker_payment"],
+        ["sales", "sales"],
+        [],
+        ["production"],
+    ):
+        response = client.patch(
+            f"/api/v1/admin/employees/{employee['id']}",
+            headers=admin_headers,
+            json={"permissions": permissions},
+        )
+        assert response.status_code == 200
+        actual = response.json()["permissions"]
+        assert set(actual) == set(permissions)
+        assert len(actual) == len(set(permissions))
+        # Existing sessions must observe removals as well as additions.
+        me = client.get("/api/v1/auth/me", headers=employee_headers)
+        assert me.status_code == 200
+        assert set(me.json()["permissions"]) == set(permissions)
+        sales_access = client.get("/api/v1/customers/active", headers=employee_headers)
+        assert sales_access.status_code == (200 if "sales" in permissions else 403)
+
+
 def test_admin_password_reset_revokes_existing_refresh_token() -> None:
     client = build_client()
     admin_token = client.post("/api/v1/auth/login", json={"username": "admin", "password": "admin-test-password-123"}).json()["access_token"]
@@ -82,3 +120,56 @@ def test_admin_password_reset_revokes_existing_refresh_token() -> None:
     assert old_password.status_code == 401
     new_password = client.post("/api/v1/auth/login", json={"username": "employee", "password": "new-temporary-password-456"})
     assert new_password.status_code == 200
+
+
+def test_four_character_password_creation_reset_and_login() -> None:
+    client = build_client()
+    token = client.post('/api/v1/auth/login', json={'username': 'admin', 'password': 'admin-test-password-123'}).json()['access_token']
+    headers = {'Authorization': f'Bearer {token}'}
+    payload = {'username': 'short.worker', 'display_name': 'Worker कामगार', 'temporary_password': '123', 'permissions': []}
+    assert client.post('/api/v1/admin/employees', headers=headers, json=payload).status_code == 422
+    payload['temporary_password'] = '1234'
+    created = client.post('/api/v1/admin/employees', headers=headers, json=payload)
+    assert created.status_code == 201
+    assert client.post('/api/v1/auth/login', json={'username': 'short.worker', 'password': '1234'}).status_code == 200
+    path = f"/api/v1/admin/employees/{created.json()['id']}/reset-password"
+    assert client.post(path, headers=headers, json={'temporary_password': 'abc'}).status_code == 422
+    assert client.post(path, headers=headers, json={'temporary_password': 'abcd'}).status_code == 204
+    assert client.post('/api/v1/auth/login', json={'username': 'short.worker', 'password': 'abcd'}).status_code == 200
+    assert client.post('/api/v1/auth/login', json={'username': 'short.worker', 'password': '1234'}).status_code == 401
+
+
+def test_session_lasts_thirty_days_and_refresh_does_not_extend_deadline() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    import jwt
+
+    from app.core.security import hash_refresh_token
+    from app.models.identity import RefreshToken
+
+    client = build_client()
+    before = datetime.now(UTC)
+    first = client.post('/api/v1/auth/login', json={'username': 'employee', 'password': 'employee-test-password-123'}).json()
+    generator = client.app.dependency_overrides[get_db]()
+    db = next(generator)
+    try:
+        row = db.query(RefreshToken).filter_by(token_hash=hash_refresh_token(first['refresh_token'])).one()
+        deadline = row.expires_at.replace(tzinfo=UTC)
+        assert timedelta(days=30) <= deadline - before < timedelta(days=30, seconds=5)
+        # Simulate the last two minutes of a session, without waiting a month.
+        row.expires_at = datetime.now(UTC) + timedelta(minutes=2)
+        db.commit()
+        deadline = row.expires_at
+        rotated = client.post('/api/v1/auth/refresh', json={'refresh_token': first['refresh_token']})
+        assert rotated.status_code == 200
+        second = rotated.json()
+        new_row = db.query(RefreshToken).filter_by(token_hash=hash_refresh_token(second['refresh_token'])).one()
+        assert new_row.expires_at.replace(tzinfo=UTC) == deadline.replace(tzinfo=UTC)
+        claims = jwt.decode(second['access_token'], options={'verify_signature': False})
+        assert claims['exp'] <= deadline.timestamp()
+        assert 0 < second['expires_in'] <= 120
+        new_row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        db.commit()
+        assert client.post('/api/v1/auth/refresh', json={'refresh_token': second['refresh_token']}).status_code == 401
+    finally:
+        generator.close()

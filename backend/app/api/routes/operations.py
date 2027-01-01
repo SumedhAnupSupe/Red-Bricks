@@ -3,12 +3,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin, require_permission
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.identity import FormPermission, User
 from app.models.operations import ProductionRecord, WorkerPaymentRecord
 from app.models.photos import PhotoAsset
-from app.core.config import get_settings
-from app.schemas.operations import ProductionCreate, ProductionView, WorkerPaymentCreate, WorkerPaymentView
+from app.schemas.operations import (
+    ProductionCreate,
+    ProductionView,
+    WorkerPaymentCreate,
+    WorkerPaymentView,
+)
 from app.services.outbox import enqueue_sync_job
 
 router = APIRouter(tags=["employee records"])

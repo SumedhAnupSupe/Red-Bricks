@@ -1,10 +1,10 @@
 import io
-import json
 from typing import Protocol
 
-from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
+
+from app.services.google_credentials import load_credentials
 
 
 class DriveStorage(Protocol):
@@ -19,9 +19,8 @@ class DriveStorage(Protocol):
 
 class GoogleDriveStorage:
     def __init__(self, service_account_json: str, folder_id: str):
-        info = json.loads(service_account_json)
-        credentials = service_account.Credentials.from_service_account_info(
-            info,
+        credentials = load_credentials(
+            service_account_json,
             scopes=["https://www.googleapis.com/auth/drive.file"],
         )
         self._service = build("drive", "v3", credentials=credentials, cache_discovery=False)

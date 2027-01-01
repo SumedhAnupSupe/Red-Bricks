@@ -53,6 +53,7 @@ class ApiClient {
   final SecureStore _storage;
   String? _accessToken;
   String? _userId;
+  Future<bool>? _refreshInFlight;
   Future<void> _queueLock = Future<void>.value();
 
   Future<void> restore() async {
@@ -85,11 +86,27 @@ class ApiClient {
     return response;
   }
 
+  Future<Map<String, dynamic>> googleConfig() async =>
+      await _send('GET', '/api/v1/auth/google/config', authenticated: false)
+          as Map<String, dynamic>;
+
+  Future<void> googleLogin(String token) async {
+    final response = await _send('POST', '/api/v1/auth/google',
+        body: {'id_token': token}, authenticated: false);
+    await saveTokens(response);
+  }
+
+  Future<void> linkGoogle(String token, String password) async {
+    await _send('POST', '/api/v1/auth/google/link',
+        body: {'id_token': token, 'password': password});
+  }
+
   Future<Map<String, dynamic>> me() async {
-    final profile = await _send('GET', '/api/v1/auth/me') as Map<String, dynamic>;
+    final profile =
+        await _send('GET', '/api/v1/auth/me') as Map<String, dynamic>;
     final userId = profile['id'] as String?;
     if (userId == null || userId.isEmpty) {
-      throw const ApiException('वापरकर्ता माहिती मिळाली नाही.');
+      throw const ApiException('Could not load your account.');
     }
     _userId = userId;
     await _storage.write('user_id', userId);
@@ -120,15 +137,13 @@ class ApiClient {
   /// Downloads an authorized photo for preview or native Android sharing.
   Future<Map<String, dynamic>> downloadPhoto(String photoId) async {
     if (_accessToken == null) {
-      throw const ApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+      throw const ApiException('Please sign in again.', statusCode: 401);
     }
 
-    Future<http.Response> performDownload() => _client
-        .get(
+    Future<http.Response> performDownload() => _client.get(
           Uri.parse('$apiBaseUrl/api/v1/photos/$photoId/content'),
           headers: {'Authorization': 'Bearer $_accessToken'},
-        )
-        .timeout(const Duration(seconds: 45));
+        ).timeout(const Duration(seconds: 45));
 
     http.Response response;
     try {
@@ -136,18 +151,21 @@ class ApiClient {
       if (response.statusCode == 401) {
         if (!await _refresh()) {
           await clearSession();
-          throw const ApiException('सत्र संपले आहे. पुन्हा लॉगिन करा.', statusCode: 401);
+          throw const ApiException(
+              'Your session expired. Please sign in again.',
+              statusCode: 401);
         }
         response = await performDownload();
       }
     } on ApiException {
       rethrow;
     } on Exception {
-      throw const ApiException('फोटो मिळवता आला नाही. इंटरनेट तपासून पुन्हा प्रयत्न करा.');
+      throw const ApiException(
+          'Could not load the photo. Check your connection and retry.');
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(
-        'फोटो मिळवता आला नाही.',
+        'Could not load the photo.',
         statusCode: response.statusCode,
       );
     }
@@ -166,7 +184,7 @@ class ApiClient {
     Uint8List bytes,
   ) async {
     if (_accessToken == null) {
-      throw const ApiException('कृपया पुन्हा लॉगिन करा.', statusCode: 401);
+      throw const ApiException('Please sign in again.', statusCode: 401);
     }
 
     Future<http.Response> performUpload() async {
@@ -197,25 +215,28 @@ class ApiClient {
       if (response.statusCode == 401) {
         if (!await _refresh()) {
           await clearSession();
-          throw const ApiException('सत्र संपले आहे. पुन्हा लॉगिन करा.', statusCode: 401);
+          throw const ApiException(
+              'Your session expired. Please sign in again.',
+              statusCode: 401);
         }
         response = await performUpload();
       }
     } on ApiException {
       rethrow;
     } on Exception {
-      throw const ApiException('फोटो अपलोड झाला नाही. इंटरनेट तपासून पुन्हा प्रयत्न करा.');
+      throw const ApiException(
+          'Could not upload the photo. Check your connection and retry.');
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      var message = 'फोटो अपलोड झाला नाही.';
+      var message = 'Could not upload the photo.';
       try {
         final decoded = jsonDecode(response.body);
         if (decoded is Map && decoded['detail'] is String) {
           message = decoded['detail'] as String;
         }
       } catch (_) {
-        // Keep the safe Marathi fallback for non-JSON server errors.
+        // Keep the safe English fallback for non-JSON server errors.
       }
       throw ApiException(message, statusCode: response.statusCode);
     }
@@ -231,7 +252,8 @@ class ApiClient {
         throw const FormatException('Pending submission queue is not a list');
       }
       if (decoded.any((item) => item is! Map)) {
-        throw const FormatException('Pending submission queue contains an invalid entry');
+        throw const FormatException(
+            'Pending submission queue contains an invalid entry');
       }
       final queue = decoded
           .map((item) => Map<String, dynamic>.from(item as Map))
@@ -245,17 +267,20 @@ class ApiClient {
             !path.startsWith('/api/v1/') ||
             payload is! Map ||
             queuedAt is! String) {
-          throw const FormatException('Pending submission queue entry is malformed');
+          throw const FormatException(
+              'Pending submission queue entry is malformed');
         }
         if (payload['idempotency_key'] is! String ||
             (payload['idempotency_key'] as String).isEmpty) {
-          throw const FormatException('Pending submission is missing its idempotency key');
+          throw const FormatException(
+              'Pending submission is missing its idempotency key');
         }
       }
       return queue;
     } on FormatException {
       // Fail closed: never overwrite an unreadable queue with an empty one.
-      throw const ApiException('स्थानिक प्रलंबित नोंदी वाचता आल्या नाहीत. कृपया प्रशासकाशी संपर्क साधा.');
+      throw const ApiException(
+          'Could not read pending entries. Contact your administrator.');
     }
   }
 
@@ -275,7 +300,8 @@ class ApiClient {
     try {
       final queue = await _readQueue();
       if (_userId == null) {
-        throw const ApiException('ऑफलाइन नोंद जतन करण्यापूर्वी वापरकर्ता माहिती आवश्यक आहे.');
+        throw const ApiException(
+            'Load your account before saving an offline entry.');
       }
       queue.add({
         'user_id': _userId,
@@ -302,7 +328,8 @@ class ApiClient {
   /// Each payload retains its original idempotency key, making a retry safe
   /// when the server accepted a request but the client lost its response.
   Future<int> syncPendingSubmissions() async {
-    if (_accessToken == null || _userId == null) return pendingSubmissionCount();
+    if (_accessToken == null || _userId == null)
+      return pendingSubmissionCount();
     final previous = _queueLock;
     final completer = Completer<void>();
     _queueLock = completer.future;
@@ -333,15 +360,18 @@ class ApiClient {
     }
   }
 
-
   Future<List<dynamic>> adminEmployees() async =>
       await _send('GET', '/api/v1/admin/employees') as List<dynamic>;
 
-  Future<Map<String, dynamic>> createEmployee(Map<String, dynamic> payload) async =>
-      await _send('POST', '/api/v1/admin/employees', body: payload) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> createEmployee(
+          Map<String, dynamic> payload) async =>
+      await _send('POST', '/api/v1/admin/employees', body: payload)
+          as Map<String, dynamic>;
 
-  Future<Map<String, dynamic>> updateEmployee(String id, Map<String, dynamic> payload) async =>
-      await _send('PATCH', '/api/v1/admin/employees/$id', body: payload) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> updateEmployee(
+          String id, Map<String, dynamic> payload) async =>
+      await _send('PATCH', '/api/v1/admin/employees/$id', body: payload)
+          as Map<String, dynamic>;
 
   Future<void> resetEmployeePassword(String id, String password) async {
     await _send('POST', '/api/v1/admin/employees/$id/reset-password',
@@ -352,17 +382,50 @@ class ApiClient {
       await _send('GET', '/api/v1/admin/customers') as List<dynamic>;
 
   Future<Map<String, dynamic>> createCustomer(String name) async =>
-      await _send('POST', '/api/v1/admin/customers', body: {'name': name}) as Map<String, dynamic>;
+      await _send('POST', '/api/v1/admin/customers', body: {'name': name})
+          as Map<String, dynamic>;
 
-  Future<Map<String, dynamic>> updateCustomer(String id, Map<String, dynamic> payload) async =>
-      await _send('PATCH', '/api/v1/admin/customers/$id', body: payload) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> updateCustomer(
+          String id, Map<String, dynamic> payload) async =>
+      await _send('PATCH', '/api/v1/admin/customers/$id', body: payload)
+          as Map<String, dynamic>;
 
+  Future<List<dynamic>> customerSites(String id,
+          {bool activeOnly = false}) async =>
+      await _send(
+          'GET',
+          activeOnly
+              ? '/api/v1/customers/$id/sites/active'
+              : '/api/v1/admin/customers/$id/sites') as List<dynamic>;
+
+  Future<Map<String, dynamic>> createSite(
+          String customerId, String name) async =>
+      await _send('POST', '/api/v1/admin/customers/$customerId/sites',
+          body: {'name': name}) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> updateSite(String customerId, String siteId,
+          Map<String, dynamic> payload) async =>
+      await _send('PATCH', '/api/v1/admin/customers/$customerId/sites/$siteId',
+          body: payload) as Map<String, dynamic>;
+
+  Future<List<dynamic>> siteRates(String customerId, String siteId) async =>
+      await _send(
+              'GET', '/api/v1/admin/customers/$customerId/sites/$siteId/rates')
+          as List<dynamic>;
+
+  Future<Map<String, dynamic>> createSiteRate(String customerId, String siteId,
+          Map<String, dynamic> payload) async =>
+      await _send(
+          'POST', '/api/v1/admin/customers/$customerId/sites/$siteId/rates',
+          body: payload) as Map<String, dynamic>;
 
   Future<List<dynamic>> customerRates(String id) async =>
       await _send('GET', '/api/v1/admin/customers/$id/rates') as List<dynamic>;
 
-  Future<Map<String, dynamic>> createCustomerRate(String id, Map<String, dynamic> payload) async =>
-      await _send('POST', '/api/v1/admin/customers/$id/rates', body: payload) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> createCustomerRate(
+          String id, Map<String, dynamic> payload) async =>
+      await _send('POST', '/api/v1/admin/customers/$id/rates', body: payload)
+          as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> correctSubmission(
     String type,
@@ -376,12 +439,14 @@ class ApiClient {
         body: {'changes': changes, 'reason': reason},
       ) as Map<String, dynamic>;
 
-  Future<Map<String, dynamic>> decideReview(String type, String id, String status, String reason) async =>
+  Future<Map<String, dynamic>> decideReview(
+          String type, String id, String status, String reason) async =>
       await _send('PATCH', '/api/v1/admin/reviews/$type/$id',
           body: {'status': status, 'reason': reason}) as Map<String, dynamic>;
 
   Future<List<dynamic>> reviewHistory(String type, String id) async =>
-      await _send('GET', '/api/v1/admin/reviews/$type/$id/history') as List<dynamic>;
+      await _send('GET', '/api/v1/admin/reviews/$type/$id/history')
+          as List<dynamic>;
 
   Future<List<dynamic>> adminProduction() async =>
       await _send('GET', '/api/v1/admin/production') as List<dynamic>;
@@ -396,7 +461,8 @@ class ApiClient {
       await _send('GET', '/api/v1/admin/sync-jobs?limit=100') as List<dynamic>;
 
   Future<Map<String, dynamic>> retrySyncJob(String id) async =>
-      await _send('POST', '/api/v1/admin/sync-jobs/$id/retry') as Map<String, dynamic>;
+      await _send('POST', '/api/v1/admin/sync-jobs/$id/retry')
+          as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> resolveSyncJob(
     String id, {
@@ -447,43 +513,51 @@ class ApiClient {
     try {
       switch (method) {
         case 'POST':
-          response = await _client.post(uri, headers: headers, body: jsonEncode(body));
+          response =
+              await _client.post(uri, headers: headers, body: jsonEncode(body));
           break;
         case 'PATCH':
-          response = await _client.patch(uri, headers: headers, body: jsonEncode(body));
+          response = await _client.patch(uri,
+              headers: headers, body: jsonEncode(body));
           break;
         default:
           response = await _client.get(uri, headers: headers);
           break;
       }
     } on Exception {
-      throw const ApiException('सर्व्हरशी संपर्क होऊ शकला नाही. इंटरनेट तपासा.');
+      throw const ApiException(
+          'Could not reach the server. Check your connection.');
     }
 
     if (response.statusCode == 401 && authenticated && retryRefresh) {
       final refreshed = await _refresh();
       if (refreshed) {
-        return _send(method, path, body: body, authenticated: true, retryRefresh: false);
+        return _send(method, path,
+            body: body, authenticated: true, retryRefresh: false);
       }
       await clearSession();
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      var message = 'विनंती पूर्ण झाली नाही.';
+      var message = 'The request could not be completed.';
       try {
         final decoded = jsonDecode(response.body);
         if (decoded is Map && decoded['detail'] is String) {
           message = decoded['detail'] as String;
         }
       } catch (_) {
-        // Keep the safe Marathi fallback for non-JSON server errors.
+        // Keep the safe English fallback for non-JSON server errors.
       }
       throw ApiException(message, statusCode: response.statusCode);
     }
-    if (response.statusCode == 204 || response.body.isEmpty) return <String, dynamic>{};
+    if (response.statusCode == 204 || response.body.isEmpty)
+      return <String, dynamic>{};
     return jsonDecode(response.body);
   }
 
-  Future<bool> _refresh() async {
+  Future<bool> _refresh() => _refreshInFlight ??=
+      _performRefresh().whenComplete(() => _refreshInFlight = null);
+
+  Future<bool> _performRefresh() async {
     final refresh = await _storage.read('refresh_token');
     if (refresh == null) return false;
     try {
@@ -492,11 +566,17 @@ class ApiClient {
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'refresh_token': refresh}),
       );
-      if (response.statusCode != 200) return false;
+      if (response.statusCode == 401) return false;
+      if (response.statusCode != 200) {
+        throw const ApiException('Could not renew your session. Please retry.');
+      }
       await saveTokens(jsonDecode(response.body) as Map<String, dynamic>);
       return true;
+    } on ApiException {
+      rethrow;
     } catch (_) {
-      return false;
+      throw const ApiException(
+          'Could not renew your session. Check your connection and retry.');
     }
   }
 }

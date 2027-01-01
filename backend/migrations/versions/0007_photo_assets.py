@@ -1,7 +1,7 @@
 """Add Drive photo metadata and submission references."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0007_photo_assets"
 down_revision = "0006_admin_review_audit"

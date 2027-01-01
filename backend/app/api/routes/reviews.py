@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin
@@ -50,7 +50,7 @@ def decide_review(
     record.review_status = payload.status.value
     record.review_note = payload.reason
     record.reviewed_by = admin.id
-    record.reviewed_at = datetime.now(timezone.utc)
+    record.reviewed_at = datetime.now(UTC)
     after = _snapshot(record)
     db.add(
         AdminAuditLog(

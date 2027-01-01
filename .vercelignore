@@ -5,3 +5,18 @@ mobile/
 **/.pytest_cache/
 **/.ruff_cache/
 **/.venv/
+
+# Never bundle local credentials, backups, logs or APKs.
+.env
+.env.*
+**/.env
+**/.env.*
+**/.secrets/**
+**/client_secret*.json
+**/authorized-user*.json
+**/service-account*.json
+**/*.dump
+**/*.sql
+backend/logs/**
+dist/**
+sources/**

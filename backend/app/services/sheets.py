@@ -2,19 +2,25 @@ from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from google.oauth2 import service_account
+from google.auth.exceptions import GoogleAuthError
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
-from google.auth.exceptions import GoogleAuthError
 
 from app.models.customer import BrickSize, Customer
-from app.models.operations import ProductionBrickSize, ProductionRecord, WorkerPaymentRecord, WorkerPaymentType
+from app.models.operations import (
+    ProductionBrickSize,
+    ProductionRecord,
+    WorkerPaymentRecord,
+    WorkerPaymentType,
+)
 from app.models.outbox import SpreadsheetOutbox
 from app.models.photos import PhotoAsset
 from app.models.sales import SaleRecord
+from app.services.google_credentials import load_credentials
 
 _PRODUCTION_SHEET = "तयार मालाचे उत्पादन"
 _SALES_SHEET = "विक्री Fy - 25  26"
+_LIVE_SALES_SHEET = "विक्री Fy - 25 : 26"
 _PAYMENT_SHEET = "आळेवाले पेमेंट"
 _EXPECTED_HEADERS = {
     _PRODUCTION_SHEET: [
@@ -44,15 +50,27 @@ class SheetsWriteError(RuntimeError):
 class GoogleSheetsAdapter:
     """Append rows using the exact response-tab column order from the audited XLSX."""
 
-    def __init__(self, service_account_json: str, spreadsheet_id: str):
-        import json
+    _layout = "xlsx_snapshot"
 
-        credentials = service_account.Credentials.from_service_account_info(
-            json.loads(service_account_json),
+    def __init__(self, service_account_json: str, spreadsheet_id: str, layout: str = "xlsx_snapshot"):
+        if layout not in ("xlsx_snapshot", "live_copy"):
+            raise ValueError("Unknown Google Sheets layout")
+        self._layout = layout
+        credentials = load_credentials(
+            service_account_json,
             scopes=["https://www.googleapis.com/auth/spreadsheets"],
         )
         self._service = build("sheets", "v4", credentials=credentials, cache_discovery=False)
         self._spreadsheet_id = spreadsheet_id
+
+    def expected_headers(self) -> dict[str, list[str]]:
+        headers = {name: list(values) for name, values in _EXPECTED_HEADERS.items()}
+        if self._layout == "live_copy":
+            sales = headers.pop(_SALES_SHEET)
+            sales[3] = "Truck no"
+            sales.append("फोटो टाका")
+            headers[_LIVE_SALES_SHEET] = sales
+        return headers
 
     @staticmethod
     def _photo_url(db, photo_id: UUID | None) -> str:
@@ -100,7 +118,7 @@ class GoogleSheetsAdapter:
                 record.challan_number,
                 self._date(record.sale_date),
                 record.vehicle_number,
-                customer.name,
+                f"{customer.name} — {record.site_name_snapshot}" if record.site_name_snapshot else customer.name,
                 '6"' if record.brick_size == BrickSize.SIX_INCH else '4"',
                 record.quantity_6_inch if record.quantity_6_inch else "",
                 record.quantity_4_inch if record.quantity_4_inch else "",
@@ -109,6 +127,9 @@ class GoogleSheetsAdapter:
                 "Yes" if record.has_additional_4_inch is True else "No" if record.has_additional_4_inch is False else "",
                 self._photo_url(db, record.photo_id),
             ]
+            if self._layout == "live_copy":
+                # The source's second photo column M is unused; keep it blank.
+                return _LIVE_SALES_SHEET, [*row, ""]
             return _SALES_SHEET, row
 
         if job.submission_type == "worker_payment":
@@ -131,7 +152,7 @@ class GoogleSheetsAdapter:
 
     def append(self, sheet_name: str, row: list[Any]) -> str:
         try:
-            expected = _EXPECTED_HEADERS.get(sheet_name)
+            expected = self.expected_headers().get(sheet_name)
             if expected is None:
                 raise SheetsWriteError("Unrecognized response tab", definite=True)
             header_result = (
@@ -145,7 +166,9 @@ class GoogleSheetsAdapter:
                 .execute(num_retries=0)
             )
             actual = header_result.get("values", [[]])[0]
-            if actual[:len(expected)] != expected:
+            while actual and actual[-1] == "":
+                actual.pop()
+            if actual != expected:
                 raise SheetsWriteError(
                     f"Header mismatch in '{sheet_name}'; refusing to write",
                     definite=True,

@@ -1,5 +1,31 @@
 from uuid import uuid4
-from app.core.security import create_access_token, create_refresh_token, decode_access_token, hash_password, hash_refresh_token, verify_password
+
+from app.core.config import Settings
+from app.core.security import (
+    create_access_token,
+    create_refresh_token,
+    decode_access_token,
+    hash_password,
+    hash_refresh_token,
+    verify_password,
+)
+
+
+def test_local_dotenv_prevents_inherited_database_url_redirect(monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "APP_ENV=development\nDATABASE_URL=postgresql+psycopg://redbricks:local@localhost:5433/redbricks\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg2://other:secret@localhost:5433/sif_aegis")
+    assert Settings().database_url == "postgresql+psycopg://redbricks:local@localhost:5433/redbricks"
+    assert Settings(database_url="sqlite+pysqlite:///:memory:").database_url == "sqlite+pysqlite:///:memory:"
+
+
+def test_process_environment_is_used_when_no_local_dotenv(monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://from-env@localhost:5433/other_db")
+    assert Settings().database_url == "postgresql+psycopg://from-env@localhost:5433/other_db"
 
 
 def test_password_hash_is_not_plaintext_and_verifies() -> None:

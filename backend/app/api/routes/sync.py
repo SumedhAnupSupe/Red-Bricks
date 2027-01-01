@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -89,7 +89,7 @@ def resolve_sync_job(
         job.spreadsheet_row = None
         action = "sync_retry_authorized"
     job.last_error = None
-    job.updated_at = datetime.now(timezone.utc)
+    job.updated_at = datetime.now(UTC)
     after = {
         "status": job.status.value,
         "spreadsheet_row": job.spreadsheet_row,

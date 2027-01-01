@@ -1,0 +1,12 @@
+[Unit]
+Description=Sync one Red Bricks outbox entry to the response workbook
+After=network-online.target red-bricks-api.service
+Wants=network-online.target
+ConditionPathExists=%h/development/Red-Bricks/backend/.secrets/authorized-user.json
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/development/Red-Bricks/backend
+ExecStart=%h/development/Red-Bricks/backend/.venv/bin/python -m app.workers.sync_outbox
+UMask=0077
+NoNewPrivileges=true

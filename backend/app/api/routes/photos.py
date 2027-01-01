@@ -11,6 +11,7 @@ from app.db.session import get_db
 from app.models.identity import FormPermission, User
 from app.models.photos import PhotoAsset
 from app.schemas.photos import PhotoAssetView
+from app.services.google_credentials import configured_credentials_json
 from app.services.photo_storage import DriveStorage, GoogleDriveStorage
 
 router = APIRouter(prefix="/photos", tags=["photos"])
@@ -23,7 +24,7 @@ _ALLOWED_MIME = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
 def get_drive_storage() -> DriveStorage:
     settings = get_settings()
-    service_account_json = settings.google_service_account_json.get_secret_value() if settings.google_service_account_json else None
+    service_account_json = configured_credentials_json(settings)
     if not service_account_json or not settings.google_drive_folder_id:
         raise HTTPException(status_code=503, detail="Google Drive photo storage is not configured")
     return GoogleDriveStorage(service_account_json, settings.google_drive_folder_id)

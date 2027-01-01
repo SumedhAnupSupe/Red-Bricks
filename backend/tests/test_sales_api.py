@@ -52,7 +52,7 @@ def setup_client() -> tuple[TestClient, str, str, str]:
             CustomerRate(customer_id=customer.id, brick_size=BrickSize.SIX_INCH, rate_per_1000=Decimal("7100.00"), effective_from=date(2026, 1, 1)),
         ])
         db.commit()
-        customer_id = str(customer.id)
+        str(customer.id)
 
     def login(username: str) -> str:
         response = TestClient(app).post("/api/v1/auth/login", json={"username": username, "password": f"{username}-test-password-123"})

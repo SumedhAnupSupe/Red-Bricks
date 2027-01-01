@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Red Bricks outbox sync every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Unit=red-bricks-sync.service
+
+[Install]
+WantedBy=timers.target

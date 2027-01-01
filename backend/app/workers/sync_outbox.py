@@ -1,24 +1,27 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import get_session_factory
 from app.models.outbox import SpreadsheetOutbox, SyncStatus
+from app.services.google_credentials import configured_credentials_json
 from app.services.sheets import GoogleSheetsAdapter, SheetsWriteError
 
 
 def build_adapter() -> GoogleSheetsAdapter:
     settings = get_settings()
-    account_json = settings.google_service_account_json.get_secret_value() if settings.google_service_account_json else None
+    account_json = configured_credentials_json(settings)
     if not account_json or not settings.google_spreadsheet_id:
-        raise RuntimeError("Google Sheets service account and spreadsheet ID are not configured")
-    return GoogleSheetsAdapter(account_json, settings.google_spreadsheet_id)
+        raise RuntimeError("Google Sheets credentials and spreadsheet ID are not configured")
+    return GoogleSheetsAdapter(
+        account_json, settings.google_spreadsheet_id, layout=settings.google_sheets_layout
+    )
 
 
 def process_one(db: Session, adapter: GoogleSheetsAdapter) -> dict:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     stale_before = now - timedelta(minutes=10)
     stale = (
         db.query(SpreadsheetOutbox)
@@ -63,21 +66,21 @@ def process_one(db: Session, adapter: GoogleSheetsAdapter) -> dict:
     except SheetsWriteError as error:
         job.status = SyncStatus.FAILED if error.definite else SyncStatus.MANUAL_REVIEW
         job.last_error = str(error)[:1000]
-        job.updated_at = datetime.now(timezone.utc)
+        job.updated_at = datetime.now(UTC)
         db.commit()
         return {"processed": True, "status": job.status.value, "job_id": str(job.id)}
     except SQLAlchemyError as error:
         # Database failures after a remote append are ambiguous; never retry blindly.
         job.status = SyncStatus.MANUAL_REVIEW
         job.last_error = f"Database failure during sync; verify the spreadsheet before retrying: {error}"[:1000]
-        job.updated_at = datetime.now(timezone.utc)
+        job.updated_at = datetime.now(UTC)
         db.commit()
         return {"processed": True, "status": job.status.value, "job_id": str(job.id)}
 
     job.status = SyncStatus.SYNCED
     job.spreadsheet_row = updated_range
     job.last_error = None
-    job.updated_at = datetime.now(timezone.utc)
+    job.updated_at = datetime.now(UTC)
     db.commit()
     return {"processed": True, "status": job.status.value, "job_id": str(job.id), "spreadsheet_row": updated_range}
 

@@ -24,20 +24,51 @@ class MemorySecureStore implements SecureStore {
   Future<void> delete(String key) async {
     values.remove(key);
   }
-
-
-
 }
 
 void main() {
+  test('refresh transport failure preserves session and retry rotates tokens',
+      () async {
+    var online = false;
+    final store = MemorySecureStore({
+      'access_token': 'old',
+      'refresh_token': 'refresh',
+      'user_id': 'worker'
+    });
+    final api = ApiClient(
+        storage: store,
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/refresh')) {
+            if (!online) throw http.ClientException('offline');
+            return http.Response(
+                jsonEncode({'access_token': 'new', 'refresh_token': 'rotated'}),
+                200);
+          }
+          if (request.headers['Authorization'] == 'Bearer old')
+            return http.Response('{}', 401);
+          return http.Response(
+              jsonEncode({'id': 'worker', 'display_name': 'Worker कामगार'}),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'});
+        }));
+    await api.restore();
+    await expectLater(api.me(), throwsA(isA<ApiException>()));
+    expect(store.values['refresh_token'], 'refresh');
+    online = true;
+    expect((await api.me())['display_name'], 'Worker कामगार');
+    expect(store.values['refresh_token'], 'rotated');
+  });
+
   const payload = {
     'idempotency_key': '123e4567-e89b-12d3-a456-426614174000',
     'challan_number': 'OFFLINE-001',
   };
 
-  test('transport failure queues a submission and successful sync removes it', () async {
+  test('transport failure queues a submission and successful sync removes it',
+      () async {
     var online = false;
-    final store = MemorySecureStore({'access_token': 'test-access-token', 'user_id': 'employee-a'});
+    final store = MemorySecureStore(
+        {'access_token': 'test-access-token', 'user_id': 'employee-a'});
     final client = ApiClient(
       storage: store,
       client: MockClient((request) async {
@@ -60,8 +91,8 @@ void main() {
   test('HTTP validation errors are not queued', () async {
     final client = ApiClient(
       storage: MemorySecureStore({'access_token': 'test-access-token'}),
-      client: MockClient((request) async =>
-          http.Response('{"detail":"invalid field"}', 422)),
+      client: MockClient(
+          (request) async => http.Response('{"detail":"invalid field"}', 422)),
     );
     await client.restore();
 
@@ -77,7 +108,8 @@ void main() {
 
   test('server failure during sync preserves the queued submission', () async {
     var online = false;
-    final store = MemorySecureStore({'access_token': 'test-access-token', 'user_id': 'employee-a'});
+    final store = MemorySecureStore(
+        {'access_token': 'test-access-token', 'user_id': 'employee-a'});
     final client = ApiClient(
       storage: store,
       client: MockClient((request) async {
@@ -109,7 +141,8 @@ void main() {
     );
   });
 
-  test('photo upload uses authenticated multipart and is not queued as JSON', () async {
+  test('photo upload uses authenticated multipart and is not queued as JSON',
+      () async {
     final store = MemorySecureStore({'access_token': 'test-access-token'});
     final client = ApiClient(
       storage: store,
@@ -117,7 +150,8 @@ void main() {
         expect(request.method, 'POST');
         expect(request.url.path, '/api/v1/photos');
         expect(request.headers['authorization'], 'Bearer test-access-token');
-        expect(request.headers['content-type'], startsWith('multipart/form-data;'));
+        expect(request.headers['content-type'],
+            startsWith('multipart/form-data;'));
         expect(request.bodyBytes, isNotEmpty);
         return http.Response(jsonEncode({'id': 'photo-asset-id'}), 201);
       }),
@@ -133,10 +167,12 @@ void main() {
     expect(await client.pendingSubmissionCount(), 0);
   });
 
-  test('photo transport failure is visible and never enters JSON queue', () async {
+  test('photo transport failure is visible and never enters JSON queue',
+      () async {
     final client = ApiClient(
       storage: MemorySecureStore({'access_token': 'test-access-token'}),
-      client: MockClient((request) async => throw http.ClientException('offline')),
+      client:
+          MockClient((request) async => throw http.ClientException('offline')),
     );
     await client.restore();
 
@@ -146,11 +182,13 @@ void main() {
         '123e4567-e89b-12d3-a456-426614174000',
         Uint8List.fromList([0xff, 0xd8, 0xff]),
       ),
-      throwsA(isA<ApiException>().having((error) => error.statusCode, 'statusCode', isNull)),
+      throwsA(isA<ApiException>()
+          .having((error) => error.statusCode, 'statusCode', isNull)),
     );
     expect(await client.pendingSubmissionCount(), 0);
   });
-  test('offline submissions are never synced under another employee account', () async {
+  test('offline submissions are never synced under another employee account',
+      () async {
     var online = false;
     var requests = 0;
     final store = MemorySecureStore({
@@ -185,10 +223,9 @@ void main() {
     expect(requests, 2);
   });
 
-
-
- 
-  test('manual sync reconciliation requires and sends explicit verification fields', () async {
+  test(
+      'manual sync reconciliation requires and sends explicit verification fields',
+      () async {
     final client = ApiClient(
       storage: MemorySecureStore({'access_token': 'test-access-token'}),
       client: MockClient((request) async {
@@ -213,7 +250,8 @@ void main() {
     expect(result['status'], 'pending');
   });
 
-  test('downloadPhoto returns authenticated image bytes and content type', () async {
+  test('downloadPhoto returns authenticated image bytes and content type',
+      () async {
     final client = ApiClient(
       storage: MemorySecureStore({'access_token': 'test-access-token'}),
       client: MockClient((request) async {
@@ -234,5 +272,4 @@ void main() {
     expect(result['bytes'], isA<Uint8List>());
     expect((result['bytes'] as Uint8List).first, 0xff);
   });
-
 }

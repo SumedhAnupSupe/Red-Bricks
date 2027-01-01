@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -9,7 +9,12 @@ from app.api.deps import require_admin
 from app.core.security import hash_password
 from app.db.session import get_db
 from app.models.identity import EmployeePermission, User
-from app.schemas.auth import CreateEmployeeRequest, ResetPasswordRequest, UpdateEmployeeRequest, UserView
+from app.schemas.auth import (
+    CreateEmployeeRequest,
+    ResetPasswordRequest,
+    UpdateEmployeeRequest,
+    UserView,
+)
 
 router = APIRouter(prefix="/admin/employees", tags=["employee administration"])
 
@@ -76,15 +81,23 @@ def update_employee(
         user.display_name = changes["display_name"].strip()
     if changes.get("is_active") is False:
         user.is_active = False
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for token in user.refresh_tokens:
             if token.revoked_at is None:
                 token.revoked_at = now
     elif changes.get("is_active") is True:
         user.is_active = True
     if changes.get("permissions") is not None:
-        user.permissions.clear()
-        user.permissions.extend(EmployeePermission(permission=p) for p in set(changes["permissions"]))
+        requested = set(changes["permissions"])
+        existing = {item.permission for item in user.permissions}
+        # Keep retained rows: replacing them can INSERT before DELETE and violate
+        # the unique (user_id, permission) constraint during the same flush.
+        user.permissions[:] = [
+            item for item in user.permissions if item.permission in requested
+        ]
+        user.permissions.extend(
+            EmployeePermission(permission=p) for p in requested - existing
+        )
 
     db.commit()
     db.refresh(user)
@@ -109,7 +122,7 @@ def reset_employee_password(
 
     user.password_hash = hash_password(payload.temporary_password)
     user.token_version += 1
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for token in user.refresh_tokens:
         if token.revoked_at is None:
             token.revoked_at = now

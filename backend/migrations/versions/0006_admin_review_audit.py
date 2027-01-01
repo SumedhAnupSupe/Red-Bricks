@@ -1,7 +1,7 @@
 """Add review state and immutable admin audit history."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0006_admin_review_audit"
 down_revision = "0005_spreadsheet_outbox"

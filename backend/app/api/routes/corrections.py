@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -15,8 +15,8 @@ from app.models.operations import ProductionRecord, WorkerPaymentRecord
 from app.models.outbox import SpreadsheetOutbox, SyncStatus
 from app.models.review import AdminAuditLog
 from app.models.sales import SaleRecord
-from app.schemas.operations import ProductionCreate, WorkerPaymentCreate
 from app.schemas.corrections import CorrectionRequest
+from app.schemas.operations import ProductionCreate, WorkerPaymentCreate
 from app.schemas.sales import SaleCreate
 from app.services.rates import applicable_rate
 
@@ -44,13 +44,9 @@ def _snapshot(record: Any) -> dict[str, Any]:
     result = {}
     for column in record.__table__.columns:
         value = getattr(record, column.name)
-        if isinstance(value, datetime):
+        if isinstance(value, (datetime, date)):
             result[column.name] = value.isoformat()
-        elif isinstance(value, date):
-            result[column.name] = value.isoformat()
-        elif isinstance(value, Decimal):
-            result[column.name] = str(value)
-        elif isinstance(value, UUID):
+        elif isinstance(value, (Decimal, UUID)):
             result[column.name] = str(value)
         elif hasattr(value, "value"):
             result[column.name] = value.value
@@ -185,7 +181,7 @@ def correct_submission(
     else:
         outbox.status = SyncStatus.PENDING
         outbox.last_error = None
-        outbox.updated_at = datetime.now(timezone.utc)
+        outbox.updated_at = datetime.now(UTC)
 
     db.commit()
     return {"submission_type": submission_type, "submission_id": str(record.id), "record": after}

@@ -59,3 +59,23 @@ class CustomerRateView(BaseModel):
     rate_per_1000: Decimal
     effective_from: date
     created_at: datetime
+
+
+class SiteView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    customer_id: UUID
+    name: str
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class SiteRateView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    site_id: UUID
+    brick_size: BrickSize
+    rate_per_1000: Decimal
+    effective_from: date
+    created_at: datetime

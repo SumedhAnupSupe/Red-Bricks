@@ -7,13 +7,17 @@
 > **Database:** Managed PostgreSQL  
 > **Operational records:** Existing Google Sheets workbook  
 > **Photographs:** Google Drive  
-> **UI language:** Marathi  
+> **UI language:** English first; Marathi and English data entry
 > **Distribution:** Signed Android APK  
 > **Status:** Active implementation on `feat/m1-foundation`; see `docs/engineering-status.md` for verified implementation and CI evidence.
 
 **Current implementation snapshot:** Authentication and flexible permissions, three employee forms, admin employee/customer/rate management, audited record review/corrections, offline JSON submission queue, camera/gallery photo upload, PostgreSQL outbox, Google Drive and Google Sheets adapters, and a scheduled one-job sync worker are implemented. Live Google credentials, approved test resources, Vercel deployment, device QA and signed release packaging remain outstanding.
 
 ---
+
+## Owner update — 2027-01-01
+
+English-first UI replaces the earlier Marathi-first requirement. Text entry accepts Marathi and English; original form choices and spreadsheet values remain compatible. Password creation/reset minimum is 4 characters. Each new login lasts 30 days, with short-lived access tokens and refresh rotation that preserves the original session deadline. Existing passwords are unchanged.
 
 ## 1. Project objective
 
@@ -45,7 +49,7 @@ The first release includes:
 | Rate unit | Per 1,000 bricks, separate 4-inch and 6-inch rates |
 | Customer status | Active / inactive |
 | Distribution | Direct Android APK |
-| UI language | Marathi |
+| UI language | English first; Marathi and English data entry |
 | Source control | This GitHub repository |
 
 ### 2.1 Architecture constraints
@@ -555,3 +559,8 @@ The first release establishes reliable data capture and administration. Camera/g
 7. Configure a secure Android signing-key workflow and create a signed release APK only after production configuration and acceptance checks are approved.
 
 **Planning status:** This document defines intended scope and acceptance criteria. The implementation snapshot above is backed by the engineering status and CI records, but no production deployment or live Google integration is claimed.
+
+
+## Owner-approved amendment — customer sites (2027-01-01)
+
+A customer may have multiple sites. Each site has its own effective-dated 4-inch and 6-inch rates per 1,000 bricks. New app sales select customer then site and snapshot the site name and applicable rates. Administration supports site creation, renaming and activation. Existing sales and customer-level rates are preserved. The response workbook retains its columns: its Customer cell contains “Customer — Site”, as explicitly selected by the owner. Live export verification remains pending Google authorization.

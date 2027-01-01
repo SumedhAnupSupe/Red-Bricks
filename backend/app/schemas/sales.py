@@ -13,6 +13,7 @@ class SaleCreate(BaseModel):
     sale_date: date
     vehicle_number: str = Field(min_length=1, max_length=40)
     customer_id: UUID
+    site_id: UUID | None = None
     brick_size: BrickSize
     has_additional_4_inch: bool | None = None
     quantity_4_inch: int = Field(default=0, ge=0)
@@ -69,12 +70,14 @@ class SaleView(BaseModel):
     sale_date: date
     vehicle_number: str
     customer_id: UUID
+    site_id: UUID | None = None
     brick_size: BrickSize
     has_additional_4_inch: bool | None
     quantity_4_inch: int
     kiln_4_inch: str | None
     quantity_6_inch: int
     kiln_6_inch: str | None
+    site_name_snapshot: str | None = None
     rate_4_inch_snapshot: Decimal | None
     rate_6_inch_snapshot: Decimal | None
     review_status: str

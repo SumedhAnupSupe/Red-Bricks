@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -23,6 +23,8 @@ class SaleRecord(Base):
     )
     has_additional_4_inch: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     customer_id: Mapped[UUID] = mapped_column(ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False, index=True)
+    site_id: Mapped[UUID | None] = mapped_column(ForeignKey("customer_sites.id", ondelete="RESTRICT"), nullable=True, index=True)
+    site_name_snapshot: Mapped[str | None] = mapped_column(String(160), nullable=True)
     quantity_4_inch: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     kiln_4_inch: Mapped[str | None] = mapped_column(String(100), nullable=True)
     quantity_6_inch: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -35,7 +37,7 @@ class SaleRecord(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     photo_id: Mapped[UUID | None] = mapped_column(ForeignKey("photo_assets.id", ondelete="RESTRICT"), nullable=True)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
 
     customer = relationship("Customer")
     creator = relationship("User", foreign_keys=[created_by])
